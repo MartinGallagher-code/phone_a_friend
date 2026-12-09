@@ -11,6 +11,46 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.1.3 — 2026-12-09
+
+The website is rebuilt from the real client (PAF-013). Nothing paf does
+changes.
+
+### Changed
+
+- **`docs/index.html`, the GitHub Pages site, is new.** It covers 2.1.2:
+  `paf.pyz` first among the ways to install, presence, typing and read
+  receipts, search, safety numbers with `✓` and `!`, renaming and deleting
+  groups, chat directories that do not name the pair, FIPS mode on RHEL 9
+  and Rocky 9, `paf migrate`, and all 16 subcommands. It has seven
+  screenshots of the TUI, three recordings of two clients side by side
+  (a chat with typing and read receipts, an invite, two people comparing
+  safety numbers), which the page plays back as text, and three drawings:
+  the shared directory, an invite, and how a safety number is made. A light
+  and a dark theme (following the system until you choose), copy buttons,
+  a download button for `paf.pyz`, a short "What's new", and questions
+  answered from the README. It loads nothing from any other site (the
+  badges are gone), works without JavaScript, and has no sideways scroll on
+  a phone.
+- **`tools/site_shots.py` makes the page's pictures, recordings and command
+  line session, and README's screen, from the client itself.** It runs this
+  checkout's `paf` in pseudo-terminals under the pyte terminal emulator,
+  with keys from fixed seeds and a fixed clock, so a second run gives the
+  same files. `CLAUDE.md` says when to run it.
+- **README's screen is a real one.** The drawing at its top, which showed
+  a key bar and borders the TUI no longer has, is now the client's own
+  screen, written by `tools/site_shots.py` between `<!-- screen -->`
+  markers.
+
+### Fixed
+
+- **The links to the manual went nowhere.** The Read the Docs project is
+  `phone-a-friend`, so <https://phone-a-friend.readthedocs.io/>, but README
+  (its badge, its *Documentation* line and two links in *Security model*)
+  and `pyproject.toml`'s *Documentation* URL, which PyPI shows, named
+  `phoneafriend.readthedocs.io`, where Read the Docs answers "Project not
+  found". They, and the new page, now name the real one.
+
 ## 2.1.2 — 2026-11-20
 
 The release workflow checks what it ships, and the sdist is complete
