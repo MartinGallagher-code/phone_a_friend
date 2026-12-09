@@ -11,6 +11,24 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.1.4 — 2026-12-09
+
+The website's pictures are PNG instead of WebP (PAF-014). Nothing paf does
+changes.
+
+### Fixed
+
+- **The screenshots and the demos' still pictures did not show behind some
+  workplace web filters.** A filter that blocks WebP files let the page
+  through but not its pictures, so a visitor saw only their descriptions.
+  All 13 pictures in `docs/assets/` are now PNG, and the page, its full-size
+  viewer and its `og:image` point at them. `tools/site_shots.py` writes them
+  as 256-colour PNGs: the 192 commonest colours of each picture, over 99% of
+  its pixels, are kept exactly, and no channel of any other pixel moves by
+  more than 14 levels in 255. They come to 722 KB in all, against 543 KB as
+  WebP and 2.0 MB as full-colour PNG, and a second run of the script still
+  rewrites every file byte for byte.
+
 ## 2.1.3 — 2026-12-09
 
 The website is rebuilt from the real client (PAF-013). Nothing paf does
