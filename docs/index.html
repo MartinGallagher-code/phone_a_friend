@@ -1,780 +1,1361 @@
 <!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Martin J. Gallagher -->
+<!--
+  The phone_a_friend website, served by GitHub Pages from docs/ (PAF-013).
+  One hand-written file: no build step, no framework, and nothing loaded
+  from any other site. The pictures in assets/ (but logo.svg), the command
+  line session and the safety number in the third drawing come from the
+  real client: tools/site_shots.py makes them, and fills in the blocks
+  marked "cli" and "safety" below. CLAUDE.md says when to run it.
+-->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>phone_a_friend — serverless end-to-end-encrypted chat over a shared directory</title>
-<meta name="description" content="Serverless, end-to-end-encrypted chat for people who share a Linux directory. No server process — just files, ciphertext, and a curses TUI.">
+<title>phone_a_friend: encrypted chat over a shared Linux directory</title>
+<meta name="description" content="Serverless, end-to-end-encrypted chat for people who share a Linux directory. A terminal program with no server: every client reads and writes files in the shared directory and does its own encryption.">
+<meta name="color-scheme" content="light dark">
 <meta property="og:title" content="phone_a_friend">
-<meta property="og:description" content="Serverless, end-to-end-encrypted chat over a shared Linux directory. No server process. FIPS-approved crypto: P-256 ECDH + AES-256-GCM. Curses TUI.">
-<meta property="og:type" content="website">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%98%8E%3C/text%3E%3C/svg%3E">
+<meta property="og:description" content="Encrypted chat for people who share a Linux directory. No server.">
+<meta property="og:image" content="https://martingallagher-code.github.io/phone_a_friend/assets/demo-chat.webp">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<script>
+  // Before the page draws, so a chosen theme does not flash the other one.
+  try {
+    var saved = localStorage.getItem("paf-theme");
+    if (saved === "light" || saved === "dark") document.documentElement.dataset.theme = saved;
+  } catch (e) {}
+</script>
 <style>
 :root {
-  --bg: #0a0e14;
-  --bg-soft: #0f141d;
-  --panel: #121927;
-  --panel-edge: #1e2a3d;
-  --text: #d7dde6;
-  --text-dim: #8b97a8;
-  --cyan: #4dd0e1;
-  --green: #5df28d;
-  --yellow: #e3b341;
-  --blue: #6ca4f8;
-  --mag: #d68fff;
-  --red: #ff7b72;
-  --term-bg: #0d1117;
-  --term-fg: #c9d1d9;
-  --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
-  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --paper: #f7f6f2; --ink: #1d1f22; --muted: #565b61; --rule: #d8d4ca;
+  --soft: #eeece6; --code: #ebe9e2; --accent: #0c5a53; --accent-ink: #fff;
+  --accent-soft: #dcebe7; --warn: #8a3b12; --shadow: rgba(30, 26, 18, .12);
+  --serif: Charter, "Bitstream Charter", "Sitka Text", Cambria, "Iowan Old Style",
+    Georgia, "Noto Serif", "DejaVu Serif", serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas,
+    "JetBrains Mono", "DejaVu Sans Mono", "Liberation Mono", monospace;
+  /* the terminal's colours, the same in both themes (tools/site_shots.py) */
+  --t-bg: #1c1f23; --t-fg: #d9d5cc; --t-bar: #2a2e33; --t-mut: #9aa0a6;
+  --t-black: #1c1f23; --t-red: #e8877c; --t-green: #a3cf8a; --t-yellow: #e3bd6d;
+  --t-blue: #93abdc; --t-magenta: #cfa3dc; --t-cyan: #80c4cc; --t-white: #d3cec4;
+  color-scheme: light;
 }
-* { box-sizing: border-box; margin: 0; padding: 0; }
-html { scroll-behavior: smooth; }
+:root[data-theme="dark"] {
+  --paper: #141619; --ink: #e8e5de; --muted: #a4a8ae; --rule: #2e3237;
+  --soft: #1b1e22; --code: #1f2327; --accent: #7cc6b7; --accent-ink: #0e1f1c;
+  --accent-soft: #1d2f2c; --warn: #f0a77d; --shadow: rgba(0, 0, 0, .45);
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #141619; --ink: #e8e5de; --muted: #a4a8ae; --rule: #2e3237;
+    --soft: #1b1e22; --code: #1f2327; --accent: #7cc6b7; --accent-ink: #0e1f1c;
+    --accent-soft: #1d2f2c; --warn: #f0a77d; --shadow: rgba(0, 0, 0, .45);
+    color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 16px; }
 body {
-  background: var(--bg);
-  color: var(--text);
-  font-family: var(--sans);
-  line-height: 1.6;
-  overflow-x: hidden;
+  margin: 0; background: var(--paper); color: var(--ink);
+  font: 18px/1.6 var(--serif); text-rendering: optimizeLegibility;
 }
-a { color: var(--cyan); text-decoration: none; }
-a:hover { text-decoration: underline; }
-code, pre, .mono { font-family: var(--mono); }
+img, svg { max-width: 100%; height: auto; }
+a { color: var(--accent); text-underline-offset: .18em; text-decoration-thickness: 1px; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
+h1, h2, h3 { line-height: 1.2; font-weight: 700; letter-spacing: -.005em; }
+h1 { font-size: clamp(2rem, 1.2rem + 3.2vw, 3.15rem); margin: 0 0 .5em; max-width: 17em; }
+h2 { font-size: clamp(1.55rem, 1.2rem + 1.2vw, 2rem); margin: 0 0 .7em; }
+h3 { font-size: 1.2rem; margin: 2em 0 .6em; }
+p { margin: 0 0 1em; }
+code, kbd, pre, .mono { font-family: var(--mono); font-size: .84em; }
+code { background: var(--code); padding: .1em .32em; border-radius: 4px; }
+kbd {
+  border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4px;
+  padding: .05em .35em; background: var(--paper); white-space: nowrap;
+}
+pre {
+  background: var(--code); border: 1px solid var(--rule); border-radius: 6px;
+  padding: 14px 16px; margin: 0 0 1.2em; overflow-x: auto; line-height: 1.5;
+}
+pre code { background: none; padding: 0; font-size: inherit; }
+ul, ol { padding-left: 1.3em; margin: 0 0 1em; }
+li { margin: .3em 0; }
+.skip { position: absolute; left: -999px; top: 8px; background: var(--paper); padding: 6px 10px; }
+.skip:focus { left: 8px; z-index: 9; }
 
-/* ---------- nav ---------- */
-nav {
-  position: sticky; top: 0; z-index: 50;
-  display: flex; align-items: center; gap: 1.4rem;
-  padding: .7rem 1.4rem;
-  background: rgba(10,14,20,.85);
-  backdrop-filter: blur(8px);
-  border-bottom: 1px solid var(--panel-edge);
-  font-size: .92rem;
-}
-nav .logo { font-family: var(--mono); font-weight: 700; color: var(--green); font-size: 1rem; margin-right: auto; white-space: nowrap; }
-nav .logo .ring { color: var(--cyan); }
-nav a.nl { color: var(--text-dim); }
-nav a.nl:hover { color: var(--text); text-decoration: none; }
-nav a.gh {
-  color: var(--bg); background: var(--green);
-  padding: .25rem .8rem; border-radius: 6px; font-weight: 600;
-}
-nav a.gh:hover { text-decoration: none; filter: brightness(1.1); }
-@media (max-width: 760px) { nav a.nl { display: none; } }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+.prose { max-width: 40rem; }
+.muted { color: var(--muted); }
+.small { font-size: .88rem; }
 
-/* ---------- hero ---------- */
-.hero {
-  max-width: 1100px; margin: 0 auto; padding: 4.5rem 1.4rem 3rem;
-  display: grid; grid-template-columns: 1fr 1fr; gap: 3rem; align-items: center;
+/* header */
+.top { border-bottom: 1px solid var(--rule); }
+.top .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; padding-top: 14px; padding-bottom: 14px; }
+.brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; margin-right: auto; }
+.brand svg { width: 34px; height: 34px; color: var(--accent); flex: none; }
+.wordmark { font: 600 1.15rem/1 var(--mono); letter-spacing: -.01em; }
+.wordmark i { font-style: normal; color: var(--muted); }
+.top nav ul { display: flex; flex-wrap: wrap; gap: 4px 20px; list-style: none; margin: 0; padding: 0; font-size: .95rem; }
+.top nav li { margin: 0; }
+.top nav a { color: var(--ink); text-decoration: none; }
+.top nav a:hover { color: var(--accent); text-decoration: underline; }
+.theme {
+  font: inherit; font-size: .9rem; color: var(--ink); background: none; cursor: pointer;
+  border: 1px solid var(--rule); border-radius: 6px; padding: 5px 10px;
+  display: inline-flex; align-items: center; gap: 7px;
 }
-@media (max-width: 900px) { .hero { grid-template-columns: 1fr; padding-top: 3rem; } }
-.hero h1 {
-  font-family: var(--mono); font-size: clamp(1.9rem, 4.5vw, 3rem);
-  color: var(--green); line-height: 1.15; margin-bottom: 1rem;
-}
-.hero h1 .dial { color: var(--cyan); }
-.hero .tag { font-size: 1.22rem; color: var(--text); margin-bottom: .8rem; }
-.hero .sub { color: var(--text-dim); margin-bottom: 1.6rem; }
-.hero .sub b { color: var(--text); }
-.badges { display: flex; flex-wrap: wrap; gap: .45rem; margin-bottom: 1.6rem; }
-.badges img { height: 20px; }
-.cta { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; }
-.btn {
-  display: inline-block; padding: .6rem 1.3rem; border-radius: 8px;
-  font-weight: 600; font-size: .95rem;
-}
-.btn.primary { background: var(--green); color: #06220f; }
-.btn.primary:hover { text-decoration: none; filter: brightness(1.1); }
-.btn.ghost { border: 1px solid var(--panel-edge); color: var(--text); background: var(--panel); }
-.btn.ghost:hover { text-decoration: none; border-color: var(--cyan); }
-.pipbox {
-  font-family: var(--mono); font-size: .92rem;
-  background: var(--term-bg); border: 1px solid var(--panel-edge);
-  border-radius: 8px; padding: .55rem 1rem; color: var(--term-fg);
-  cursor: pointer; position: relative;
-}
-.pipbox .dollar { color: var(--green); }
-.pipbox:hover { border-color: var(--cyan); }
-.pipbox .copied {
-  position: absolute; top: -1.6rem; right: 0; font-size: .75rem;
-  color: var(--green); opacity: 0; transition: opacity .2s;
-}
-.pipbox.flash .copied { opacity: 1; }
+.theme[hidden] { display: none; }
+.theme svg { width: 16px; height: 16px; }
+.theme:hover { border-color: var(--muted); }
 
-/* ---------- terminal windows ---------- */
-.termwin {
-  background: var(--term-bg);
-  border: 1px solid var(--panel-edge);
-  border-radius: 10px;
-  overflow: hidden;
-  box-shadow: 0 18px 50px rgba(0,0,0,.5);
+/* intro */
+.intro { padding-top: 64px; padding-bottom: 36px; }
+.lede { font-size: 1.2rem; max-width: 36em; }
+.get { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin: 28px 0 12px; }
+.button {
+  display: inline-flex; align-items: center; gap: 9px; background: var(--accent);
+  color: var(--accent-ink); text-decoration: none; font-weight: 700;
+  padding: 11px 18px; border-radius: 7px; border: 1px solid var(--accent);
 }
-.termbar {
-  display: flex; align-items: center; gap: .4rem;
-  background: #161b22; padding: .5rem .8rem;
-  border-bottom: 1px solid var(--panel-edge);
-}
-.termbar .dot { width: 11px; height: 11px; border-radius: 50%; }
-.termbar .r { background: #ff5f56; } .termbar .y { background: #ffbd2e; } .termbar .g { background: #27c93f; }
-.termbar .title {
-  margin-left: .6rem; font-family: var(--mono); font-size: .76rem; color: var(--text-dim);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.termbody { overflow-x: auto; }
-pre.term {
-  padding: .9rem 1.1rem; font-size: .78rem; line-height: 1.45;
-  color: var(--term-fg); min-width: max-content;
-}
-/* ANSI palette */
-.t-b { font-weight: 700; }
-.t-blk { color: #10151c; }
-.t-red { color: var(--red); }
-.t-grn { color: #56d364; }
-.t-yel { color: var(--yellow); }
-.t-blu { color: #6ca4f8; }
-.t-mag { color: var(--mag); }
-.t-cyn { color: #58d6e6; }
-.t-wht { color: #e6edf3; }
-.b-cyn { background: #58d6e6; color: #10151c; }
-.b-wht { background: #c9d1d9; color: #10151c; }
-.b-blk { background: #10151c; }
+.button:hover { text-decoration: none; filter: brightness(1.08); }
+.button svg { width: 18px; height: 18px; }
+.facts { display: flex; flex-wrap: wrap; gap: 4px 22px; list-style: none; padding: 0; margin: 18px 0 0; font-size: .9rem; color: var(--muted); }
+.facts li { margin: 0; }
 
-/* hero animated terminal */
-#heroTerm pre.term { font-size: .82rem; min-height: 15.5em; }
-.cursor { display: inline-block; width: .55em; height: 1.1em; background: var(--green); vertical-align: text-bottom; animation: blink 1s steps(1) infinite; }
-@keyframes blink { 50% { opacity: 0; } }
-.out { color: var(--text-dim); }
-.ok { color: #56d364; }
+/* copyable commands */
+.cmd { position: relative; }
+.cmd pre, pre.session { white-space: pre-wrap; overflow-wrap: anywhere; }
+.cmd pre { padding-right: 76px; }
+.copy {
+  position: absolute; top: 8px; right: 8px; font: 600 .78rem/1 var(--serif);
+  color: var(--ink); background: var(--paper); border: 1px solid var(--rule);
+  border-radius: 5px; padding: 6px 9px; cursor: pointer;
+}
+.copy:hover { border-color: var(--muted); }
+.get .cmd pre { margin: 0; padding-top: 10px; padding-bottom: 10px; }
 
-/* ---------- sections ---------- */
-section { max-width: 1100px; margin: 0 auto; padding: 4rem 1.4rem; }
-section.alt { max-width: none; background: var(--bg-soft); border-top: 1px solid var(--panel-edge); border-bottom: 1px solid var(--panel-edge); }
-section.alt > .inner { max-width: 1100px; margin: 0 auto; }
-.kicker {
-  font-family: var(--mono); font-size: .8rem; letter-spacing: .18em;
-  text-transform: uppercase; color: var(--cyan); margin-bottom: .5rem;
-}
-h2 { font-size: clamp(1.5rem, 3vw, 2.1rem); margin-bottom: .7rem; }
-.lead { color: var(--text-dim); max-width: 46rem; margin-bottom: 2.2rem; }
-.lead b, .lead code { color: var(--text); }
+/* sections */
+section { padding: 64px 0; border-top: 1px solid var(--rule); }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 32px 56px; align-items: start; }
+.split > * { min-width: 0; }
+@media (max-width: 900px) { .split { grid-template-columns: minmax(0, 1fr); } }
 
-/* value props */
-.props { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.2rem; }
-@media (max-width: 820px) { .props { grid-template-columns: 1fr; } }
-.prop {
-  background: var(--panel); border: 1px solid var(--panel-edge);
-  border-radius: 12px; padding: 1.5rem;
-}
-.prop .ico { font-size: 1.6rem; margin-bottom: .6rem; display: block; }
-.prop h3 { font-size: 1.05rem; margin-bottom: .5rem; color: var(--text); }
-.prop p { font-size: .92rem; color: var(--text-dim); }
-.prop p code { color: var(--cyan); font-size: .85em; }
+.features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 56px; margin: 0; }
+.features div { padding: 14px 0; border-bottom: 1px solid var(--rule); }
+.features dt { font-weight: 700; margin-bottom: .2em; }
+.features dd { margin: 0; color: var(--ink); }
+@media (max-width: 760px) { .features { grid-template-columns: minmax(0, 1fr); } }
 
-/* screenshot tabs */
-.tabs { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
-.tabs button {
-  font-family: var(--mono); font-size: .82rem;
-  background: var(--panel); color: var(--text-dim);
-  border: 1px solid var(--panel-edge); border-radius: 999px;
-  padding: .4rem 1rem; cursor: pointer;
-}
-.tabs button:hover { color: var(--text); }
-.tabs button.on { background: var(--cyan); color: #06222a; border-color: var(--cyan); font-weight: 700; }
-.shot { display: none; }
-.shot.on { display: block; }
-.shot .caption { margin-top: .8rem; font-size: .9rem; color: var(--text-dim); }
-.shot .caption code { color: var(--cyan); }
-.realnote { font-size: .8rem; color: var(--text-dim); margin-top: 1rem; font-style: italic; }
+/* figures */
+figure { margin: 0 0 1.5em; }
+figcaption { font-size: .92rem; color: var(--muted); margin-top: 10px; max-width: 46rem; }
+.drawing { color: var(--ink); max-width: 520px; }
+.drawing svg { display: block; width: 100%; font-family: var(--serif); }
+.drawing .d-mono { font-family: var(--mono); }
+.d-muted { fill: var(--muted); } .d-acc { fill: var(--accent); }
+.d-acc-s { stroke: var(--accent); } .d-muted-s { stroke: var(--muted); }
+.d-soft { fill: var(--soft); } .d-accsoft { fill: var(--accent-soft); }
+.d-rule { stroke: var(--rule); } .d-accc { color: var(--accent); }
 
-/* feature grid */
-.feats { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.2rem; }
-.feat {
-  background: var(--panel); border: 1px solid var(--panel-edge);
-  border-radius: 12px; padding: 1.3rem 1.5rem;
+/* the demos */
+.demo { margin-top: 8px; }
+.stage { position: relative; }
+.stage img { display: block; width: 100%; height: auto; }
+.player {
+  position: absolute; inset: 0; display: flex; align-items: center;
+  justify-content: center; overflow: hidden;
 }
-.feat h3 { font-size: 1rem; color: var(--green); margin-bottom: .4rem; font-family: var(--mono); }
-.feat p { font-size: .9rem; color: var(--text-dim); }
-.feat p code { color: var(--cyan); font-size: .85em; }
+.player .panes { display: flex; gap: 22px; transform-origin: center; flex: none; }
+.playing .stage img, .paused .stage img { visibility: hidden; }
+.demo:not(.playing):not(.paused) .player { display: none; }
+@media (max-width: 699px) { .player .panes { flex-direction: column; gap: 14px; } }
+.demo-controls { display: flex; flex-wrap: wrap; gap: 8px 10px; margin-top: 10px; align-items: center; }
+.demo-controls button {
+  font: 600 .85rem/1 var(--serif); color: var(--ink); background: var(--paper);
+  border: 1px solid var(--rule); border-radius: 6px; padding: 7px 12px; cursor: pointer;
+}
+.demo-controls button:hover { border-color: var(--muted); }
 
-/* how it works */
-.arch { margin: 2rem 0; }
-.arch svg { width: 100%; height: auto; display: block; }
-.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; align-items: start; }
-@media (max-width: 900px) { .two-col { grid-template-columns: 1fr; } }
+/* a terminal, as tools/site_shots.py draws one */
+.win { background: var(--t-bg); border-radius: 9px; overflow: hidden; border: 1px solid #3a3f45; }
+.win .bar { background: var(--t-bar); color: var(--t-mut); font: 600 12.5px/1 system-ui, sans-serif; padding: 8px 12px; display: flex; gap: 10px; }
+.win .bar b { color: #e6e2da; font-weight: 600; }
+.scr { padding: 8px 10px 10px; color: var(--t-fg); font: 14px/18px var(--mono); font-variant-ligatures: none; }
+.scr .r { height: 18px; white-space: pre; overflow: hidden; }
+.scr .g { display: inline-block; width: 1ch; text-align: center; font-style: normal; }
+.scr .b { font-weight: 700; }
+.scr .rev, .scr .cur { color: var(--t-bg); background: var(--t-fg); }
+.f-black { color: var(--t-black); } .k-black { background: var(--t-black); }
+.f-red { color: var(--t-red); } .k-red { background: var(--t-red); }
+.f-green { color: var(--t-green); } .k-green { background: var(--t-green); }
+.f-yellow { color: var(--t-yellow); } .k-yellow { background: var(--t-yellow); }
+.f-blue { color: var(--t-blue); } .k-blue { background: var(--t-blue); }
+.f-magenta { color: var(--t-magenta); } .k-magenta { background: var(--t-magenta); }
+.f-cyan { color: var(--t-cyan); } .k-cyan { background: var(--t-cyan); }
+.f-white { color: var(--t-white); } .k-white { background: var(--t-white); }
+.f-bg { color: var(--t-bg); } .k-fg { background: var(--t-fg); }
 
-/* crypto cards */
-.crypto { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1.2rem; margin-bottom: 2rem; }
-.cryptocard {
-  background: var(--panel); border: 1px solid var(--panel-edge);
-  border-left: 3px solid var(--cyan); border-radius: 10px; padding: 1.2rem 1.4rem;
-}
-.cryptocard h3 { font-size: .95rem; color: var(--text); margin-bottom: .5rem; }
-.cryptocard .pipe {
-  font-family: var(--mono); font-size: .78rem; color: var(--cyan);
-  margin-bottom: .6rem; display: block;
-}
-.cryptocard p { font-size: .87rem; color: var(--text-dim); }
-.honest {
-  background: rgba(227,179,65,.06); border: 1px solid rgba(227,179,65,.35);
-  border-radius: 10px; padding: 1.3rem 1.5rem;
-}
-.honest h3 { color: var(--yellow); font-size: 1rem; margin-bottom: .5rem; }
-.honest p, .honest li { font-size: .9rem; color: var(--text-dim); }
-.honest ul { margin: .4rem 0 0 1.2rem; }
+/* screenshots */
+.gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px 32px; margin-top: 28px; }
+.gallery figure { margin: 0; }
+.gallery .wide { grid-column: 1 / -1; }
+.gallery .wide a, .gallery .wide figcaption { max-width: 900px; }
+.gallery a { display: block; border-radius: 10px; }
+.gallery img { display: block; width: 100%; border-radius: 10px; box-shadow: 0 1px 2px var(--shadow), 0 10px 28px var(--shadow); }
+@media (max-width: 700px) { .gallery { grid-template-columns: minmax(0, 1fr); } }
 
-/* steps */
-.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.2rem; }
-@media (max-width: 900px) { .steps { grid-template-columns: 1fr; } }
-.step { background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 12px; padding: 1.4rem; }
-.step .num {
-  font-family: var(--mono); font-weight: 700; color: var(--bg);
-  background: var(--green); width: 1.7rem; height: 1.7rem; border-radius: 50%;
-  display: flex; align-items: center; justify-content: center; margin-bottom: .8rem; font-size: .9rem;
+dialog.viewer {
+  border: 0; padding: 0; background: transparent; color: #eee; max-width: 96vw;
+  max-height: 96vh; width: 1400px; overflow: visible;
 }
-.step h3 { font-size: 1rem; margin-bottom: .6rem; }
-.step pre {
-  background: var(--term-bg); border: 1px solid var(--panel-edge); border-radius: 8px;
-  padding: .8rem .9rem; font-size: .78rem; overflow-x: auto; color: var(--term-fg); line-height: 1.5;
+dialog.viewer::backdrop { background: rgba(12, 13, 15, .86); }
+.viewer figure { margin: 0; display: flex; flex-direction: column; align-items: center; }
+.viewer img { max-width: 100%; max-height: 80vh; width: auto; height: auto; border-radius: 10px; }
+.viewer figcaption { color: #e6e3dc; font-size: 1rem; text-align: center; max-width: 52rem; }
+.viewer .nav { display: flex; gap: 10px; justify-content: center; margin-top: 12px; }
+.viewer button {
+  font: 600 .95rem/1 var(--serif); background: #2a2e33; color: #f1eee8;
+  border: 1px solid #50565d; border-radius: 6px; padding: 9px 14px; cursor: pointer;
 }
-.step pre .c { color: var(--text-dim); }
-.step pre .d { color: var(--green); }
-.step p { font-size: .85rem; color: var(--text-dim); margin-top: .6rem; }
 
 /* tables */
-table { border-collapse: collapse; width: 100%; font-size: .88rem; }
-th, td { text-align: left; padding: .45rem .8rem; border-bottom: 1px solid var(--panel-edge); }
-th { color: var(--cyan); font-family: var(--mono); font-size: .78rem; text-transform: uppercase; letter-spacing: .08em; }
-td code { color: var(--green); font-size: .85em; white-space: nowrap; }
-td { color: var(--text-dim); }
+.table { overflow-x: auto; margin: 0 0 1.4em; }
+table { border-collapse: collapse; width: 100%; font-size: .95rem; }
+th, td { text-align: left; vertical-align: top; padding: 9px 14px 9px 0; border-bottom: 1px solid var(--rule); }
+th { font-weight: 700; }
+td:first-child { white-space: nowrap; }
+@media (max-width: 480px) { td:first-child { white-space: normal; } }
 
-/* dir tree */
-pre.tree {
-  background: var(--term-bg); border: 1px solid var(--panel-edge); border-radius: 10px;
-  padding: 1.1rem 1.3rem; font-size: .8rem; line-height: 1.55; overflow-x: auto; color: var(--term-fg);
+.note {
+  border-left: 4px solid var(--warn); background: var(--soft);
+  padding: 18px 22px; border-radius: 0 6px 6px 0; margin: 24px 0;
 }
-pre.tree .dir { color: var(--cyan); }
-pre.tree .c { color: var(--text-dim); }
-pre.tree .enc { color: var(--yellow); }
+.note h3 { margin-top: 0; }
+.note h3 + p { margin-top: -.3em; }
+.note li { margin: .55em 0; }
 
-/* footer */
-footer {
-  border-top: 1px solid var(--panel-edge); padding: 2.5rem 1.4rem 3rem;
-  text-align: center; color: var(--text-dim); font-size: .88rem;
+.layout { font-size: .8rem; }
+.news { list-style: none; padding: 0; margin: 0 0 1em; }
+.news li { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 0 20px; padding: 12px 0; border-bottom: 1px solid var(--rule); margin: 0; }
+.news .v { font: 600 .9rem/1.8 var(--mono); }
+.news .d { display: block; color: var(--muted); font: .8rem/1.3 var(--mono); }
+@media (max-width: 560px) { .news li { grid-template-columns: minmax(0, 1fr); } }
+
+details { border-bottom: 1px solid var(--rule); padding: 12px 0; }
+details:first-of-type { border-top: 1px solid var(--rule); }
+summary { cursor: pointer; font-weight: 700; }
+details p { margin: .7em 0 .3em; }
+
+footer { border-top: 1px solid var(--rule); padding: 36px 0 56px; color: var(--muted); font-size: .92rem; }
+footer ul { display: flex; flex-wrap: wrap; gap: 4px 20px; list-style: none; padding: 0; margin: 10px 0 0; }
+footer li { margin: 0; }
+
+@media (max-width: 900px) {
+  .top .wrap { gap: 8px 16px; }
+  .top nav { order: 2; flex-basis: 100%; }
+  .top nav ul { gap: 2px 16px; font-size: .9rem; }
 }
-footer .quality { display: flex; flex-wrap: wrap; justify-content: center; gap: 1.6rem; margin-bottom: 1.4rem; font-family: var(--mono); font-size: .8rem; }
-footer .quality span b { color: var(--green); }
+@media (max-width: 600px) {
+  body { font-size: 17px; }
+  .wrap { padding: 0 18px; }
+  .intro { padding-top: 40px; }
+  section { padding: 48px 0; }
+}
+@media print {
+  .theme, .demo-controls, .copy { display: none; }
+}
 </style>
 </head>
-<body>
+<body id="top">
+<a class="skip" href="#main">Skip to the content</a>
 
-<nav>
-  <span class="logo"><span class="ring">☎</span> phone_a_friend</span>
-  <a class="nl" href="#screens">Screenshots</a>
-  <a class="nl" href="#how">How it works</a>
-  <a class="nl" href="#security">Security</a>
-  <a class="nl" href="#start">Quick start</a>
-  <a class="nl" href="#cli">CLI</a>
-  <a class="gh" href="https://github.com/MartinGallagher-code/phone_a_friend">GitHub</a>
-</nav>
-
-<div class="hero">
-  <div>
-    <h1><span class="dial">☎</span> phone_a_friend</h1>
-    <p class="tag">Serverless, end-to-end-encrypted chat over a shared Linux directory.</p>
-    <p class="sub"><b>No server process. No accounts service. No network daemon.</b> Every client reads and writes plain files in a directory you already share — an NFS mount, a group-writable <code>/srv/chat</code>, a home server — and does all of the encryption, decryption, sending and receiving itself. A curses TUI runs in any terminal.</p>
-    <div class="badges">
-      <a href="https://pypi.org/project/phoneafriend/"><img src="https://img.shields.io/pypi/v/phoneafriend?label=PyPI&color=5df28d&labelColor=121927" alt="PyPI"></a>
-      <a href="https://pypi.org/project/phoneafriend/"><img src="https://img.shields.io/pypi/pyversions/phoneafriend?labelColor=121927" alt="Python versions"></a>
-      <a href="https://github.com/MartinGallagher-code/phone_a_friend/actions/workflows/ci.yml"><img src="https://github.com/MartinGallagher-code/phone_a_friend/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-      <a href="https://github.com/MartinGallagher-code/phone_a_friend/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/coverage-100%25-brightgreen?labelColor=121927" alt="Coverage 100%"></a>
-      <a href="https://github.com/MartinGallagher-code/phone_a_friend/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue?labelColor=121927" alt="GPL-3.0-or-later"></a>
-    </div>
-    <div class="cta">
-      <div class="pipbox" id="pipbox" title="Click to copy">
-        <span class="dollar">$</span> pip install phoneafriend
-        <span class="copied">copied ✓</span>
-      </div>
-      <a class="btn primary" href="#start">Get started</a>
-      <a class="btn ghost" href="https://github.com/MartinGallagher-code/phone_a_friend">Source ↗</a>
-    </div>
-  </div>
-  <div class="termwin" id="heroTerm">
-    <div class="termbar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="title">alice@homeserver: ~</span></div>
-    <div class="termbody"><pre class="term" id="heroPre"></pre></div>
-  </div>
-</div>
-
-<section>
-  <div class="props">
-    <div class="prop">
-      <span class="ico">📁</span>
-      <h3>Zero infrastructure</h3>
-      <p>The "network" is a directory. If two users can read and write the same path — NFS, sshfs, a multi-user box — they can chat. Nothing to deploy, monitor, or keep alive. Kill every client and the conversation is still there, as ciphertext on disk.</p>
-    </div>
-    <div class="prop">
-      <span class="ico">🔐</span>
-      <h3>Real cryptography</h3>
-      <p>FIPS-approved only: P-256 ECDH key exchange, HKDF-SHA256, AES-256-GCM AEAD, PBKDF2-encrypted configs — built on the audited <code>pyca/cryptography</code> primitives, not homemade ciphers. Filesystem permissions decide who sees the files; encryption decides who reads the messages.</p>
-    </div>
-    <div class="prop">
-      <span class="ico">⌨️</span>
-      <h3>Terminal native</h3>
-      <p>A fast curses TUI with full mouse support (click, double-click, right-click menus, the wheel), the key reference on screen, unread badges, invites and groups — plus slash commands for terminals that swallow Ctrl keys, and a full CLI for scripting every operation headlessly. Python ≥ 3.9, one dependency.</p>
-    </div>
-  </div>
-</section>
-
-<section class="alt" id="screens">
-  <div class="inner">
-    <p class="kicker">Screenshots</p>
-    <h2>The TUI, exactly as it runs</h2>
-    <p class="lead">These are <b>real captures</b> of <code>paf</code> running against a live shared directory — invites, unread badges, groups and all. Left pane: invites, chats, groups, and registered users you haven't connected with yet. Right pane: the open conversation and input line, or, with none open, the key reference. Along the bottom: the status line, which always ends with <code>/help: keys</code>.</p>
-    <div class="tabs" id="shotTabs">
-      <button class="on" data-shot="0">welcome screen</button>
-      <button data-shot="1">direct message</button>
-      <button data-shot="2">group chat</button>
-      <button data-shot="3">incoming invite</button>
-    </div>
-    <div class="shot on" id="shot0">
-      <div class="termwin">
-        <div class="termbar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="title">paf --dir /srv/paf</span></div>
-        <div class="termbody"><pre class="term"><span class="t-b t-cyn">INVITES</span>                  │ <span class="t-b">phone_a_friend</span>
-<span class="t-blk b-cyn"> ✉ carol (chat)         </span> │ ────────────────────────────────────────────────────────────────────────
-<span class="t-b t-cyn">CHATS</span>                    │ Welcome! Select a chat or group on the left.
-  bob                    │
-<span class="t-b">  dave ●2</span>                │ Click a chat or group to open it. Double-click
-<span class="t-b t-cyn">GROUPS</span>                   │ an invite to answer it, or a name under USERS
-<span class="t-b">  #book-club ●1</span>          │ to invite them to chat. Right-click (or /menu)
-<span class="t-b t-cyn">USERS</span>                    │ for a menu of what you can do with an item.
-<span class="t-blu"> + carol</span>                 │
-<span class="t-blu"> + erin</span>                  │ Invites push public keys: without an accepted
-                         │ invite, messages cannot be decrypted.
-                         │
-                         │ Keys
-                         │   Up/Down        select in the left pane
-                         │   Enter          open the selection, or send
-                         │   Ctrl-N         invite a user to chat
-                         │   Ctrl-G         create a group
-                         │   Ctrl-O         invite a user to the open group
-                         │   PgUp/PgDn      scroll the conversation, or this page
-                         │   Left/Right     move the cursor in the input line
-                         │   Home/End       start / end of the line
-                         │                  (also Ctrl-A / Ctrl-E)
-                         │   Backspace/Del  delete before / under the cursor
-                         │   Esc            clear the input line, or quit
-                         │                                                                        ▼
-                         │ ────────────────────────────────────────────────────────────────────────
-                         │
-<span class="t-blk b-wht"> logged in as alice - Enter open/send  right-click or /menu: menu                      /help: keys </span></pre></div>
-      </div>
-      <p class="caption">First screen after logging in. A pending invite from <code>carol</code>, unread badges on <code>dave ●2</code> and <code>#book-club ●1</code>, and users you can invite under <code>USERS</code>. Click a chat or group to open it, right-click anything for a menu of what you can do with it. With no conversation open, the right pane is the key reference, scrolling with <code>PgUp</code>/<code>PgDn</code>; <code>/help</code> shows it over an open one.</p>
-    </div>
-    <div class="shot" id="shot1">
-      <div class="termwin">
-        <div class="termbar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="title">paf --dir /srv/paf — chat with bob</span></div>
-        <div class="termbody"><pre class="term"><span class="t-b t-cyn">INVITES</span>                  │ <span class="t-b">chat with bob</span>
-<span class="t-b"> ✉ carol (chat)</span>          │ ────────────────────────────────────────────────────────────────────────
-<span class="t-b t-cyn">CHATS</span>                    │
-<span class="t-blk b-cyn">  bob                   </span> │
-<span class="t-b">  dave ●2</span>                │
-<span class="t-b t-cyn">GROUPS</span>                   │
-<span class="t-b">  #book-club ●1</span>          │
-<span class="t-b t-cyn">USERS</span>                    │
-<span class="t-blu"> + carol</span>                 │
-<span class="t-blu"> + erin</span>                  │
-                         │
-                         │
-                         │
-                         │
-                         │
-                         │
-                         │
-                         │
-                         │
-                         │
-                         │
-                         │ <span class="t-b">14:10 bob: lunch?</span>
-                         │ <span class="t-grn">14:10 alice: sure - where?</span>
-                         │ <span class="t-b">14:10 bob: the usual</span>
-                         │ <span class="t-grn">14:10 alice: see you at noon</span>
-                         │ ────────────────────────────────────────────────────────────────────────
-                         │ &gt; see you at the usual place at noon
-<span class="t-blk b-wht"> Enter open/send  right-click or /menu: menu                                           /help: keys </span></pre></div>
-      </div>
-      <p class="caption">An open direct-message conversation. Every message in this thread is encrypted with a key only <code>alice</code> and <code>bob</code> can derive. New messages appear in place a few hundred milliseconds after the other side hits Enter.</p>
-    </div>
-    <div class="shot" id="shot2">
-      <div class="termwin">
-        <div class="termbar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="title">paf --dir /srv/paf — #book-club</span></div>
-        <div class="termbody"><pre class="term"><span class="t-b t-cyn">INVITES</span>                  │ <span class="t-b">#book-club</span>
-<span class="t-b"> ✉ carol (chat)</span>          │ ────────────────────────────────────────────────────────────────────────
-<span class="t-b t-cyn">CHATS</span>                    │
-  bob                    │
-<span class="t-b">  dave ●2</span>                │
-<span class="t-b t-cyn">GROUPS</span>                   │
-<span class="t-blk b-cyn">  #book-club            </span> │
-<span class="t-b t-cyn">USERS</span>                    │
-<span class="t-blu"> + carol</span>                 │
-<span class="t-blu"> + erin</span>                  │
-                         │
-                         │
-                         │
-                         │
-                         │
-                         │
-                         │
-                         │
-                         │
-                         │
-                         │
-                         │
-                         │
-                         │
-                         │ <span class="t-b">14:10 bob: chapter 4 tonight?</span>
-                         │ ────────────────────────────────────────────────────────────────────────
-                         │ &gt;
-<span class="t-blk b-wht"> Enter open/send  right-click or /menu: menu                                           /help: keys </span></pre></div>
-      </div>
-      <p class="caption">A group conversation. Each group has its own random symmetric key, held only by members who accepted an invite. Any member can invite (<code>/ginvite</code> or <code>Ctrl-O</code>) or remove (<code>/gremove</code>) others.</p>
-    </div>
-    <div class="shot" id="shot3">
-      <div class="termwin">
-        <div class="termbar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="title">paf --dir /srv/paf — invite from carol</span></div>
-        <div class="termbody"><pre class="term"><span class="t-b t-cyn">INVITES</span>                  │ <span class="t-b">#book-club</span>
-<span class="t-blk b-cyn"> ✉ carol (chat)         </span> │ ────────────────────────────────────────────────────────────────────────
-<span class="t-b t-cyn">CHATS</span>                    │
-  bob                    │
-<span class="t-b">  dave ●2</span>                │
-<span class="t-b t-cyn">GROUPS</span>                   │
-  #book-club             │
-<span class="t-b t-cyn">USERS</span>                    │
-<span class="t-blu"> + carol</span>                 │
-<span class="t-blu"> + erin</span>                  │
-                         │
-                         │
-                         │
-                         │
-                         │
-                         │
-                         │
-                         │
-                         │
-                         │
-                         │
-                         │
-                         │
-                         │
-                         │ <span class="t-b">14:10 bob: chapter 4 tonight?</span>
-                         │ ────────────────────────────────────────────────────────────────────────
-                         │ &gt;
-<span class="t-blk b-wht"> chat invite from carol - accept? [y=yes / n=decline / Esc]                                        </span></pre></div>
-      </div>
-      <p class="caption">Double-click an invite (or select it and press <code>Enter</code>) to answer it. Accepting an invite is the key exchange: carol's invite pushed her public key to alice; pressing <code>y</code> pushes alice's public key back. Without an accepted exchange, messages can't be sent or decrypted.</p>
-    </div>
-    <p class="realnote">Captured from a genuine session: five users registered in a shared directory, invites exchanged, messages sent — all through the real client.</p>
-  </div>
-</section>
-
-<section id="how">
-  <p class="kicker">How it works</p>
-  <h2>Every client is its own server</h2>
-  <p class="lead">There is no privileged process and no coordinator. Each client polls the shared directory a few times per second, decrypts what it can prove it should read, and appends its own ciphertext. The directory is a <b>dead drop</b>, not a broker.</p>
-
-  <div class="arch">
-    <svg viewBox="0 0 900 380" role="img" aria-label="Architecture diagram: three clients reading and writing encrypted files in one shared directory">
-      <defs>
-        <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M0,0 L10,5 L0,10 z" fill="#4dd0e1"/>
-        </marker>
-      </defs>
-      <!-- clients -->
-      <g font-family="ui-monospace, Menlo, monospace">
-        <!-- alice -->
-        <rect x="30" y="40" width="200" height="90" rx="10" fill="#121927" stroke="#1e2a3d"/>
-        <text x="130" y="72" text-anchor="middle" fill="#5df28d" font-size="16" font-weight="bold">alice's laptop</text>
-        <text x="130" y="98" text-anchor="middle" fill="#8b97a8" font-size="12">paf (curses TUI)</text>
-        <text x="130" y="116" text-anchor="middle" fill="#8b97a8" font-size="12">keys stay client-side</text>
-        <!-- bob -->
-        <rect x="30" y="250" width="200" height="90" rx="10" fill="#121927" stroke="#1e2a3d"/>
-        <text x="130" y="282" text-anchor="middle" fill="#5df28d" font-size="16" font-weight="bold">bob's SSH session</text>
-        <text x="130" y="308" text-anchor="middle" fill="#8b97a8" font-size="12">paf (curses TUI)</text>
-        <text x="130" y="326" text-anchor="middle" fill="#8b97a8" font-size="12">encrypt / decrypt locally</text>
-        <!-- carol -->
-        <rect x="670" y="145" width="200" height="90" rx="10" fill="#121927" stroke="#1e2a3d"/>
-        <text x="770" y="177" text-anchor="middle" fill="#5df28d" font-size="16" font-weight="bold">carol's cron job</text>
-        <text x="770" y="203" text-anchor="middle" fill="#8b97a8" font-size="12">paf CLI (headless)</text>
-        <text x="770" y="221" text-anchor="middle" fill="#8b97a8" font-size="12">scripted send / read</text>
-        <!-- shared dir -->
-        <rect x="330" y="55" width="280" height="270" rx="12" fill="#0d1117" stroke="#4dd0e1" stroke-width="1.5"/>
-        <text x="470" y="85" text-anchor="middle" fill="#4dd0e1" font-size="15" font-weight="bold">/srv/paf  (shared directory)</text>
-        <text x="352" y="115" fill="#c9d1d9" font-size="12">users/&lt;name&gt;/identity.json</text>
-        <text x="352" y="135" fill="#e3b341" font-size="12">users/&lt;name&gt;/config.enc 🔒</text>
-        <text x="352" y="155" fill="#e3b341" font-size="12">invites/&lt;name&gt;/&lt;id&gt;.json 🔒</text>
-        <text x="352" y="175" fill="#e3b341" font-size="12">replies/&lt;name&gt;/&lt;id&gt;.json 🔒</text>
-        <text x="352" y="195" fill="#e3b341" font-size="12">dm/&lt;hidden&gt;/&lt;ts&gt;.json 🔒</text>
-        <text x="352" y="215" fill="#c9d1d9" font-size="12">groups/&lt;gid&gt;/meta.json</text>
-        <text x="352" y="235" fill="#e3b341" font-size="12">groups/&lt;gid&gt;/msgs/… 🔒</text>
-        <text x="470" y="272" text-anchor="middle" fill="#8b97a8" font-size="12">🔒 = ciphertext at rest (AEAD)</text>
-        <text x="470" y="292" text-anchor="middle" fill="#8b97a8" font-size="12">no daemon reads these files —</text>
-        <text x="470" y="310" text-anchor="middle" fill="#8b97a8" font-size="12">only other clients do</text>
-        <!-- arrows -->
-        <line x1="235" y1="85" x2="325" y2="130" stroke="#4dd0e1" stroke-width="1.5" marker-end="url(#arr)" marker-start="url(#arr)"/>
-        <line x1="235" y1="295" x2="325" y2="250" stroke="#4dd0e1" stroke-width="1.5" marker-end="url(#arr)" marker-start="url(#arr)"/>
-        <line x1="665" y1="190" x2="615" y2="190" stroke="#4dd0e1" stroke-width="1.5" marker-end="url(#arr)" marker-start="url(#arr)"/>
-        <text x="270" y="95" fill="#8b97a8" font-size="11">read/write</text>
-        <text x="268" y="290" fill="#8b97a8" font-size="11">read/write</text>
-      </g>
-    </svg>
-  </div>
-
-  <div class="two-col">
-    <div>
-      <h3 style="margin-bottom:.6rem">Why this shape?</h3>
-      <p style="color:var(--text-dim); font-size:.93rem; margin-bottom:.8rem">Lots of teams already share a filesystem: research clusters, lab servers, family home servers, retro multi-user boxes. <code>phone_a_friend</code> turns that existing trust boundary into a chat network with nothing new to run or open up.</p>
-      <p style="color:var(--text-dim); font-size:.93rem; margin-bottom:.8rem">Access control is layered: <b style="color:var(--text)">filesystem permissions</b> decide who can see the files at all; <b style="color:var(--text)">encryption</b> decides who can read the messages. Drop-boxes get the sticky bit so users can't delete each other's files, and every ciphertext is authenticated — tampered files are simply ignored.</p>
-      <p style="color:var(--text-dim); font-size:.93rem">The client polls a few times per second, so the open conversation updates near-instantly and everything else lights up an unread badge (<code>●3</code>).</p>
-    </div>
-    <div>
-      <pre class="tree"><span class="dir">&lt;shared&gt;/</span>
-  <span class="dir">users/&lt;name&gt;/</span>identity.json     <span class="c"># public identity (name + public key)</span>
-  <span class="dir">users/&lt;name&gt;/</span><span class="enc">config.enc</span>        <span class="c"># client config, passphrase-encrypted</span>
-  <span class="dir">invites/&lt;name&gt;/</span><span class="enc">&lt;id&gt;.json</span>       <span class="c"># sealed invites pushed TO &lt;name&gt;</span>
-  <span class="dir">replies/&lt;name&gt;/</span><span class="enc">&lt;id&gt;.json</span>       <span class="c"># sealed invite replies</span>
-  <span class="dir">dm/&lt;hidden&gt;/</span><span class="enc">&lt;ts&gt;-&lt;rand&gt;.json</span>   <span class="c"># DMs, pair-key encrypted</span>
-  <span class="dir">groups/&lt;gid&gt;/</span>meta.json         <span class="c"># public group metadata</span>
-  <span class="dir">groups/&lt;gid&gt;/msgs/</span><span class="enc">&lt;...&gt;.json</span>   <span class="c"># group msgs, group-key encrypted</span></pre>
-    </div>
-  </div>
-</section>
-
-<section class="alt" id="security">
-  <div class="inner">
-    <p class="kicker">Security model</p>
-    <h2>Standard primitives, boring on purpose</h2>
-    <p class="lead">All cryptography comes from <a href="https://cryptography.io/">pyca/cryptography</a>. Key exchange is push-based: an invite pushes your public key to the recipient; accepting pushes theirs back. No accepted exchange, no messages — in either direction.</p>
-    <div class="crypto">
-      <div class="cryptocard">
-        <h3>Direct messages</h3>
-        <span class="pipe">P-256 static-static ECDH → HKDF → AES-256-GCM</span>
-        <p>Each pair of users derives a shared key from their long-term P-256 keypairs. Readable only with one of the two private keys <i>and</i> the peer's public key.</p>
-      </div>
-      <div class="cryptocard">
-        <h3>Invites &amp; replies</h3>
-        <span class="pipe">ephemeral P-256 ECDH → HKDF → AES-256-GCM</span>
-        <p>"Sealed" to the recipient's public identity key, like a sealed box: only the addressee can open an invite, and each one uses a fresh ephemeral key. Each is checked against the sender's registered key before it is acted on; replies that carry no key are signed with HMAC-SHA256.</p>
-      </div>
-      <div class="cryptocard">
-        <h3>Groups</h3>
-        <span class="pipe">random 256-bit group key → HKDF → AES-256-GCM</span>
-        <p>Each group has a random symmetric key. Inviting a member seals the group key to their identity key; any member can invite or remove others.</p>
-      </div>
-      <div class="cryptocard">
-        <h3>Your config</h3>
-        <span class="pipe">passphrase → PBKDF2-SHA256 → AES-256-GCM</span>
-        <p>Private key, contact keys, group keys and read state live in one file in the shared directory — encrypted under a key derived from your passphrase.</p>
-      </div>
-    </div>
-    <div class="honest">
-      <h3>⚠ Honest about scope</h3>
-      <p>Every ciphertext is authenticated (AEAD) and tampered files are ignored; invites and replies are checked against the sender's key, and a contact's key is never swapped silently. Some things are deliberately out of scope — read this before you trust it with anything serious:</p>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="phone_a_friend, top of the page">
+      <svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M4 10V7.5a2 2 0 0 1 2-2h5.5l2.5 3h12a2 2 0 0 1 2 2V11"/>
+        <path d="M4 11h24v12a2 2 0 0 1-2 2H14l-5.5 4v-4H6a2 2 0 0 1-2-2Z"/>
+        <path d="M9 16.5h9M14 20.5h9"/>
+      </svg>
+      <span class="wordmark">phone<i>_</i>a<i>_</i>friend</span>
+    </a>
+    <nav aria-label="On this page">
       <ul>
-        <li>No forward secrecy or key rotation — a leaked private key exposes past messages.</li>
-        <li>Messages are authenticated by conversation-key possession only: anyone holding a group's key can write as any member. Your first key for someone is taken on trust; compare safety numbers (<code>/verify</code>) for anyone who matters.</li>
-        <li>Traffic analysis: DM directory names are hidden, but filenames reveal timing and file ownership reveals who writes where.</li>
-        <li>Group removal is cooperative — the group key is not rotated when someone is removed.</li>
+        <li><a href="#how">How it works</a></li>
+        <li><a href="#security">Security</a></li>
+        <li><a href="#install">Install</a></li>
+        <li><a href="#commands">Commands</a></li>
+        <li><a href="#questions">Questions</a></li>
+        <li><a href="https://phone-a-friend.readthedocs.io/">Manual</a></li>
+        <li><a href="https://github.com/MartinGallagher-code/phone_a_friend">Source</a></li>
       </ul>
-    </div>
+    </nav>
+    <button class="theme" type="button" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16Z" fill="currentColor"/></svg>
+      <span>Dark</span>
+    </button>
   </div>
-</section>
+</header>
 
-<section id="start">
-  <p class="kicker">Quick start</p>
-  <h2>Chatting in three steps</h2>
-  <div class="steps">
-    <div class="step">
-      <div class="num">1</div>
-      <h3>Install</h3>
-      <pre><span class="d">$</span> pip install phoneafriend</pre>
-      <p>Python ≥ 3.9 on Linux. Installs the <code>paf</code> command. Single runtime dependency: <code>cryptography</code>.</p>
+<main id="main">
+  <div class="wrap intro">
+    <h1>Encrypted chat for people who share a Linux directory</h1>
+    <p class="lede">phone_a_friend is a chat program for the terminal, and there is no
+      server. Everyone's client reads and writes files in a directory you
+      already share (a group folder on one machine, an NFS mount, sshfs) and
+      does all of its own encryption. If you can all write to the same folder,
+      you can talk.</p>
+    <div class="get">
+      <a class="button" href="https://github.com/MartinGallagher-code/phone_a_friend/releases/latest/download/paf.pyz">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>
+        Download paf.pyz
+      </a>
+      <div class="cmd"><pre><code>pip install phoneafriend</code></pre></div>
     </div>
-    <div class="step">
-      <div class="num">2</div>
-      <h3>Share a directory</h3>
-      <pre><span class="d">$</span> sudo mkdir -p /srv/paf
-<span class="d">$</span> sudo chgrp chatters /srv/paf
-<span class="d">$</span> sudo chmod 2770 /srv/paf</pre>
-      <p>Any directory all participants can read and write works — a POSIX group, an NFS mount, sshfs. The client creates its own subdirectories.</p>
-    </div>
-    <div class="step">
-      <div class="num">3</div>
-      <h3>Phone a friend</h3>
-      <pre><span class="d">$</span> paf --dir /srv/paf
-<span class="c"># or:</span>
-<span class="d">$</span> PAF_DIR=/srv/paf paf</pre>
-      <p>Register with a username and passphrase on first run — a P-256 identity keypair is generated for you. Then invite someone with <code>/invite USER</code> (or <code>Ctrl-N</code>).</p>
-    </div>
+    <p class="small muted">paf.pyz is the whole program in one file: run it with
+      <code>python3 paf.pyz</code>. It needs Python 3.9 or newer and the
+      system's <code>python3-cryptography</code>. <a href="#install">More ways to install</a>.</p>
+    <ul class="facts">
+      <li>Free software, GPL-3.0-or-later</li>
+      <li>Python 3.9 or newer, on Linux</li>
+      <li>One dependency: cryptography</li>
+      <li>100% test coverage, enforced in CI</li>
+    </ul>
   </div>
 
-  <div class="two-col" style="margin-top:3rem">
-    <div>
-      <h3 style="margin-bottom:.8rem">Keys</h3>
-      <table>
-        <tr><th>Key</th><th>Action</th></tr>
-        <tr><td><code>↑ ↓</code></td><td>select chat, group, user or invite</td></tr>
-        <tr><td><code>Enter</code></td><td>open selection — or send, if the input has text</td></tr>
-        <tr><td><code>Ctrl-N</code></td><td>invite a user to chat</td></tr>
-        <tr><td><code>Ctrl-G</code></td><td>create a group</td></tr>
-        <tr><td><code>Ctrl-O</code></td><td>invite a user to the open group</td></tr>
-        <tr><td><code>PgUp / PgDn</code></td><td>scroll message history, or the key reference</td></tr>
-        <tr><td><code>← → Home End</code></td><td>edit the input line (also <code>Ctrl-A</code> / <code>Ctrl-E</code>)</td></tr>
-        <tr><td><code>Esc</code></td><td>clear the input line, or quit</td></tr>
-        <tr><td><code>click</code></td><td>open a chat or group; select an invite or user</td></tr>
-        <tr><td><code>double-click</code></td><td>open or act on anything: answer an invite, invite a user</td></tr>
-        <tr><td><code>right-click</code></td><td>menu of the item's actions</td></tr>
-        <tr><td><code>wheel</code></td><td>scroll the conversation or the list under the pointer</td></tr>
-      </table>
-    </div>
-    <div>
-      <h3 style="margin-bottom:.8rem">Slash commands <span style="color:var(--text-dim); font-weight:400; font-size:.8rem">(work even when your terminal steals Ctrl keys)</span></h3>
-      <table>
-        <tr><th>Command</th><th>Action</th></tr>
-        <tr><td><code>/invite USER</code></td><td>invite a user to chat</td></tr>
-        <tr><td><code>/unfriend USER</code></td><td>stop chatting (a new invite restores it)</td></tr>
-        <tr><td><code>/verify USER</code></td><td>compare safety numbers, to check a contact's key</td></tr>
-        <tr><td><code>/group NAME</code></td><td>create a group</td></tr>
-        <tr><td><code>/ginvite USER</code></td><td>invite a user to the open group</td></tr>
-        <tr><td><code>/gremove USER</code></td><td>remove a user from the open group</td></tr>
-        <tr><td><code>/leave</code></td><td>leave the open group</td></tr>
-        <tr><td><code>/rename NAME</code></td><td>rename the open group (its owner)</td></tr>
-        <tr><td><code>/search WORDS</code> (Ctrl-F)</td><td>every message with all the words, in every chat and group</td></tr>
-        <tr><td><code>/presence on|off</code></td><td>share when you are active, typing, and what you have read (on by default)</td></tr>
-        <tr><td><code>/delete</code></td><td>delete the open group (its owner); readable 3 more days</td></tr>
-        <tr><td><code>/menu</code></td><td>menu of the selected item's actions</td></tr>
-        <tr><td><code>/help</code></td><td>the key reference, over an open conversation</td></tr>
-        <tr><td><code>/quit</code></td><td>exit</td></tr>
-      </table>
-    </div>
+  <div class="wrap">
+    <figure class="demo" data-src="assets/demo-chat.json">
+      <div class="stage">
+        <picture>
+          <source media="(max-width: 699px)" srcset="assets/demo-chat-tall.webp" width="621" height="761">
+          <img src="assets/demo-chat.webp" width="1261" height="375" fetchpriority="high"
+            alt="Two terminals side by side, alice's and bob's, each running paf with their chat open. alice asked: are you coming to book club tonight? bob answered: yes, I'll bring snacks. Under the last message alice's screen says read by bob, and bob's says read by alice.">
+        </picture>
+      </div>
+      <figcaption>Two real paf clients sharing one directory. alice starts typing
+        and bob's screen says so; her message arrives, and once bob has seen it,
+        alice's screen says <q>✓ read by bob</q>. Then the same the other way.</figcaption>
+    </figure>
   </div>
-</section>
 
-<section class="alt" id="cli">
-  <div class="inner">
-    <p class="kicker">Scripting &amp; automation</p>
-    <h2>Every operation is a subcommand</h2>
-    <p class="lead">The TUI is a thin layer over a real CLI. Register users, exchange invites, send and read messages from scripts, cron jobs or CI — <code>--passphrase</code> / <code>$PAF_PASSPHRASE</code> avoid the prompt. This is the actual output:</p>
-    <div class="termwin">
-      <div class="termbar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="title">headless session — two users, a group, real output</span></div>
-      <div class="termbody"><pre class="term"><span class="t-grn">$</span> paf -d /srv/paf -u alice register
-<span class="out">registered alice</span>
-<span class="t-grn">$</span> paf -d /srv/paf -u alice invite bob
-<span class="out">chat invite (with your public key) pushed to bob</span>
-<span class="t-grn">$</span> paf -d /srv/paf -u bob accept --from alice
-<span class="out">accepted: chat with alice</span>
-<span class="t-grn">$</span> paf -d /srv/paf -u bob send --to alice <span class="t-yel">"lunch?"</span>
-<span class="out">sent</span>
-<span class="t-grn">$</span> paf -d /srv/paf -u alice create-group <span class="t-yel">"book-club"</span>
-<span class="out">created group 'book-club' (cb9937404fd9ba10)</span>
-<span class="t-grn">$</span> paf -d /srv/paf -u alice invite bob --group <span class="t-yel">"book-club"</span>
-<span class="out">group key for 'book-club' pushed to bob</span>
-<span class="t-grn">$</span> paf -d /srv/paf -u alice read --to bob
-<span class="out">[bob] lunch?</span>
-<span class="t-grn">$</span> paf -d /srv/paf -u alice status
-<span class="out">user: alice
+  <section id="features" aria-labelledby="features-h">
+    <div class="wrap">
+      <h2 id="features-h">What it does</h2>
+      <dl class="features">
+        <div><dt>Chats and groups</dt>
+          <dd>Direct messages and named groups, with unread counts beside each.
+            Type in any language: accents, CJK and emoji go in as typed.</dd></div>
+        <div><dt>Invites carry the keys</dt>
+          <dd>You can write to someone once one of you has invited the other and
+            the invite was accepted. The invite and its answer exchange your
+            public keys.</dd></div>
+        <div><dt>Safety numbers</dt>
+          <dd><code>/verify bob</code> shows 60 digits that are the same on both
+            screens. Compare them, and bob gets a <span class="mono">✓</span>. If
+            his key ever changes, paf keeps the old one and marks him
+            <span class="mono">!</span>.</dd></div>
+        <div><dt>Presence, typing and read receipts</dt>
+          <dd><span class="mono">•</span> active, <span class="mono">◦</span> idle,
+            <q>bob is typing...</q> and <q>✓ read by bob</q>. On unless you turn
+            it off with <code>/presence off</code>.</dd></div>
+        <div><dt>Search</dt>
+          <dd><code>/search</code> or <kbd>Ctrl-F</kbd> looks through every chat
+            and group you can read. It decrypts in memory and writes no index
+            anywhere.</dd></div>
+        <div><dt>Groups that can be renamed or deleted</dt>
+          <dd>Any member can invite or remove others. The group's owner can
+            rename it, or delete it: it stays readable for three days. Group
+            names are encrypted.</dd></div>
+        <div><dt>Keys, mouse or slash commands</dt>
+          <dd>Click, double-click, right-click for a menu, scroll with the
+            wheel. Every action is also a slash command, for terminals that keep
+            <kbd>Ctrl</kbd> keys for themselves.</dd></div>
+        <div><dt>A command line for scripts</dt>
+          <dd>Every operation is a <code>paf</code> subcommand, so cron jobs and
+            CI can send and read messages too.</dd></div>
+        <div><dt>FIPS-approved algorithms only</dt>
+          <dd>P-256, AES-256-GCM, HKDF-SHA256 and PBKDF2, from the standard
+            Python <code>cryptography</code> package. Validated, too, on RHEL 9
+            or Rocky 9 in FIPS mode.</dd></div>
+        <div><dt>Nothing to run or keep alive</dt>
+          <dd>Close every client and the conversation is still there, as
+            ciphertext on disk, until someone opens it again.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section id="screens" aria-labelledby="screens-h">
+    <div class="wrap">
+      <h2 id="screens-h">Screenshots</h2>
+      <div class="prose">
+        <p>Each picture was taken from paf itself, by a script in the repository
+          (<code>tools/site_shots.py</code>) that runs the real client in a
+          terminal emulator, presses keys and saves what the screen shows. None
+          of it is drawn by hand. The status line in the first one says OpenSSL
+          is not in FIPS mode because the machine that took them is not
+          (<a href="#fips">more on FIPS</a>). Select a picture to see it full
+          size.</p>
+      </div>
+      <div class="gallery">
+        <figure class="wide">
+          <a href="assets/shot-start.webp"><img src="assets/shot-start.webp" width="856" height="555" loading="lazy" decoding="async"
+            alt="paf's first screen for alice. On the left: an invite from carol; chats with bob, marked active and verified, dave, marked idle with 2 unread, and frank; the group book-club with 1 unread; and carol and erin under USERS. On the right, a welcome note and the key reference."></a>
+          <figcaption>The first screen. carol's invite waits under INVITES. bob is
+            active (<span class="mono">•</span>) and verified
+            (<span class="mono">✓</span>); dave is idle (<span class="mono">◦</span>)
+            with two unread messages; #book-club has one. Names under USERS are on
+            the share but not yet contacts. With nothing open, the right-hand side
+            is the key reference.</figcaption>
+        </figure>
+        <figure>
+          <a href="assets/shot-chat.webp"><img src="assets/shot-chat.webp" width="856" height="555" loading="lazy" decoding="async"
+            alt="alice's chat with bob, titled chat with bob (active) - verified. Four messages about lunch, then: read by bob, and: bob is typing. alice is typing: I'll bring the book."></a>
+          <figcaption>A chat. Under alice's last message, <q>✓ read by bob</q>,
+            and bob is typing a reply. The title says he is active and his key
+            is verified.</figcaption>
+        </figure>
+        <figure>
+          <a href="assets/shot-group.webp"><img src="assets/shot-group.webp" width="856" height="555" loading="lazy" decoding="async"
+            alt="The group book-club open: messages from bob, alice and dave about chapter 4, and read by bob, dave under alice's message."></a>
+          <figcaption>A group. Only members hold its key. Read receipts work
+            here too.</figcaption>
+        </figure>
+        <figure>
+          <a href="assets/shot-invite.webp"><img src="assets/shot-invite.webp" width="856" height="555" loading="lazy" decoding="async"
+            alt="carol's invite selected, and on the status line: chat invite from carol - accept? y=yes, n=decline, Esc."></a>
+          <figcaption>Answering an invite. carol's invite brought her public key;
+            answering <kbd>y</kbd> sends alice's back.</figcaption>
+        </figure>
+        <figure>
+          <a href="assets/shot-verify.webp"><img src="assets/shot-verify.webp" width="856" height="555" loading="lazy" decoding="async"
+            alt="A box titled safety number with dave: twelve groups of five digits, the note that dave sees the same number, and: not verified yet."></a>
+          <figcaption><code>/verify dave</code>. dave's screen shows the same
+            60 digits.</figcaption>
+        </figure>
+        <figure>
+          <a href="assets/shot-search.webp"><img src="assets/shot-search.webp" width="856" height="555" loading="lazy" decoding="async"
+            alt="A box titled search: noon, listing three messages containing noon, from book-club, dave and bob, newest first."></a>
+          <figcaption><code>/search noon</code>: every message with the word, in
+            every chat and group. Enter opens the conversation there.</figcaption>
+        </figure>
+        <figure>
+          <a href="assets/shot-keychange.webp"><img src="assets/shot-keychange.webp" width="856" height="555" loading="lazy" decoding="async"
+            alt="frank is marked with an exclamation mark, and a box titled frank's key changed: paf still uses the old key, and shows the safety number with the new key to compare."></a>
+          <figcaption>frank's key changed. paf keeps the old key, marks him
+            <span class="mono">!</span> and shows the number for the new key, to
+            accept only if it matches his.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="how" aria-labelledby="how-h">
+    <div class="wrap split">
+      <div class="prose">
+        <h2 id="how-h">How it works</h2>
+        <p>The shared directory is a dead drop. Each client looks at it a few
+          times a second, writes its own messages there as encrypted files, and
+          decrypts what was written for it. Nothing runs in the directory itself,
+          and no client is in charge of the others.</p>
+        <p>Two things keep it private. The directory's permissions decide who
+          can see the files at all; encryption decides who can read what is in
+          them. The client gives the directories it shares the sticky bit, so
+          people cannot delete each other's files there, and every ciphertext
+          is authenticated: a file someone has tampered with is ignored.</p>
+        <p>Because the client polls, an open conversation updates within a
+          moment of the other person pressing Enter. Everywhere else, an unread
+          count appears beside the chat or group.</p>
+      </div>
+      <figure class="drawing">
+        <svg viewBox="0 0 400 468" role="img" aria-labelledby="dd-t dd-d">
+          <title id="dd-t">The shared directory as a dead drop</title>
+          <desc id="dd-d">Three clients, alice in a terminal, bob over ssh and a cron job, each read and write files in one shared directory, /srv/paf. Nothing runs there: it holds only files, and all but the public identity are encrypted and authenticated. Shown: users/alice/identity.json, a public key in the clear; users/alice/config.enc, keys under the passphrase; an invite sealed to bob; a chat whose directory name hides who is in it; a group's messages, which only members can read; and bob's beacon, with presence, typing and read receipts.</desc>
+          <defs>
+            <marker id="dd-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path class="d-acc" d="M0 0L10 5L0 10z"/>
+            </marker>
+            <g id="dd-lock">
+              <rect x="0" y="5" width="10" height="8" rx="1.5" fill="currentColor"/>
+              <path d="M2.3 5.5V3.6a2.7 2.7 0 0 1 5.4 0v1.9" fill="none" stroke="currentColor" stroke-width="1.6"/>
+            </g>
+          </defs>
+          <g fill="none" stroke="currentColor" stroke-width="1.5">
+            <rect x="4" y="4" width="122" height="62" rx="8"/>
+            <rect x="139" y="4" width="122" height="62" rx="8"/>
+            <rect x="274" y="4" width="122" height="62" rx="8"/>
+          </g>
+          <g font-size="16" font-weight="700" fill="currentColor">
+            <text x="16" y="29">alice</text><text x="151" y="29">bob</text><text x="286" y="29">a cron job</text>
+          </g>
+          <g class="d-muted" font-size="13">
+            <text x="16" y="51">in a terminal</text><text x="151" y="51">over ssh</text><text x="286" y="51">no screen</text>
+          </g>
+          <g class="d-acc-s" stroke-width="2" marker-start="url(#dd-a)" marker-end="url(#dd-a)">
+            <path d="M40 74V118"/><path d="M175 74V118"/><path d="M310 74V118"/>
+          </g>
+          <g class="d-acc" font-size="12.5" font-style="italic">
+            <text x="48" y="100">read, write</text><text x="183" y="100">read, write</text><text x="318" y="100">read, write</text>
+          </g>
+          <path class="d-soft" d="M4 142a8 8 0 0 1 8-8h96l14 14h266a8 8 0 0 1 8 8v304a8 8 0 0 1-8 8H12a8 8 0 0 1-8-8Z" stroke="currentColor" stroke-width="1.5"/>
+          <text class="d-mono" x="18" y="176" font-size="15" font-weight="700" fill="currentColor">/srv/paf</text>
+          <text class="d-muted" x="104" y="176" font-size="13">only files: nothing runs here</text>
+          <g class="d-mono" font-size="13" fill="currentColor">
+            <text x="38" y="210">users/alice/identity.json</text>
+            <text x="38" y="254">users/alice/config.enc</text>
+            <text x="38" y="298">invites/bob/2f…c1.json</text>
+            <text x="38" y="342">dm/5b0e…9d1a/1765…json</text>
+            <text x="38" y="386">groups/7c31…/msgs/…json</text>
+            <text x="38" y="430">beacons/bob.1a2b3c4d.json</text>
+          </g>
+          <g class="d-muted" font-size="13">
+            <text x="38" y="228">public key, in the clear</text>
+            <text x="38" y="272">alice's keys, under her passphrase</text>
+            <text x="38" y="316">sealed so only bob can open it</text>
+            <text x="38" y="360">a chat; its name hides who is in it</text>
+            <text x="38" y="404">only the group's members can read it</text>
+            <text x="38" y="448">presence, typing and read receipts</text>
+          </g>
+          <g class="d-accc">
+            <use href="#dd-lock" x="18" y="243"/><use href="#dd-lock" x="18" y="287"/>
+            <use href="#dd-lock" x="18" y="331"/><use href="#dd-lock" x="18" y="375"/>
+            <use href="#dd-lock" x="18" y="419"/>
+          </g>
+        </svg>
+      </figure>
+    </div>
+    <div class="wrap">
+      <h3>What is in the directory</h3>
+      <div class="prose">
+        <p>Plain files, created by the clients as they need them. A directory
+          listing shows names and sizes and times, but the contents are
+          ciphertext, apart from each person's public key and a group's
+          id and owner.</p>
+      </div>
+      <pre class="layout" tabindex="0"><code>&lt;shared&gt;/
+  users/&lt;name&gt;/identity.json     public identity (name + public key)
+  users/&lt;name&gt;/config.enc        that user's client config, encrypted
+  invites/&lt;name&gt;/&lt;id&gt;.json       sealed invites pushed TO &lt;name&gt;
+  replies/&lt;name&gt;/&lt;id&gt;.json       sealed invite replies pushed TO &lt;name&gt;
+  dm/&lt;hidden&gt;/&lt;ts&gt;-&lt;rand&gt;.json   direct messages, pair-key encrypted
+  groups/&lt;gid&gt;/meta.json         group metadata, name encrypted
+  groups/&lt;gid&gt;/msgs/&lt;...&gt;.json   group messages, group-key encrypted
+  beacons/&lt;name&gt;.&lt;device&gt;.json   presence, typing and read receipts</code></pre>
+    </div>
+  </section>
+
+  <section id="invites" aria-labelledby="invites-h">
+    <div class="wrap split">
+      <div class="prose">
+        <h2 id="invites-h">Invites are the key exchange</h2>
+        <p>You cannot write to anyone until you hold each other's public keys,
+          and the way to get them is an invite. <code>/invite erin</code> (or
+          <kbd>Ctrl-N</kbd>) puts your public key in erin's drop box, sealed so
+          that only she can open it. When she accepts, her client sends her key
+          back the same way. From then on you can both work out the same key
+          for your chat, and nobody else can.</p>
+        <p>Before paf acts on an invite or a reply, it checks that the key in it
+          is the one the sender publishes in their <code>identity.json</code>,
+          that an acceptance answers an invite you actually sent, and, on a
+          multi-user machine, that the file belongs to the sender's own Unix
+          account. Declines, group joins and removals carry no key, so they are
+          signed instead. Anything else is refused, with a note saying who it
+          claimed to be from.</p>
+        <p>Groups work the same way one level up: a group has its own random
+          key, and inviting someone to it (<code>/ginvite</code> or
+          <kbd>Ctrl-O</kbd>) seals that key to them.</p>
+      </div>
+      <figure class="drawing">
+        <svg viewBox="0 0 400 352" role="img" aria-labelledby="kx-t kx-d">
+          <title id="kx-t">An invite and its acceptance</title>
+          <desc id="kx-d">alice sends erin an invite carrying alice's public key, sealed so only erin can open it. erin accepts, and her reply carries erin's public key, sealed so only alice can open it. Then both work out the same key: P-256 ECDH of the two keys, then HKDF-SHA256.</desc>
+          <defs>
+            <marker id="kx-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+              <path class="d-acc" d="M0 0L10 5L0 10z"/>
+            </marker>
+            <g id="kx-key" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <circle cx="6" cy="6" r="5"/><path d="M11 6h14M20 6v5M24 6v4"/>
+            </g>
+          </defs>
+          <g font-size="16" font-weight="700" fill="currentColor" text-anchor="middle">
+            <text x="44" y="22">alice</text><text x="356" y="22">erin</text>
+          </g>
+          <g class="d-muted-s" stroke-width="1.4" stroke-dasharray="4 6">
+            <path d="M44 34V250"/><path d="M356 34V250"/>
+          </g>
+          <g class="d-acc-s" stroke-width="2.2" fill="none" marker-end="url(#kx-a)">
+            <path d="M50 92H346"/><path d="M350 190H54"/>
+          </g>
+          <g font-size="14.5" font-weight="700" fill="currentColor" text-anchor="middle">
+            <text x="200" y="78">1. alice types /invite erin</text>
+            <text x="200" y="176">2. erin accepts</text>
+          </g>
+          <g class="d-muted" font-size="13" text-anchor="middle">
+            <text x="200" y="115">it carries alice's public key,</text>
+            <text x="200" y="133">sealed so only erin can open it</text>
+            <text x="200" y="213">it carries erin's public key,</text>
+            <text x="200" y="231">sealed so only alice can open it</text>
+          </g>
+          <rect class="d-accsoft d-acc-s" x="4" y="266" width="392" height="80" rx="10" stroke-width="1.4"/>
+          <use class="d-accc" href="#kx-key" x="18" y="300"/>
+          <use class="d-accc" href="#kx-key" x="356" y="300"/>
+          <g fill="currentColor" text-anchor="middle">
+            <text x="200" y="298" font-size="14.5" font-weight="700">3. both work out the same key</text>
+            <text x="200" y="322" font-size="13">P-256 ECDH of the two keys,</text>
+            <text x="200" y="339" font-size="13">then HKDF-SHA256</text>
+          </g>
+        </svg>
+      </figure>
+    </div>
+    <div class="wrap">
+      <figure class="demo" data-src="assets/demo-invite.json">
+        <div class="stage">
+          <picture>
+            <source media="(max-width: 699px)" srcset="assets/demo-invite-tall.webp" width="621" height="761">
+            <img src="assets/demo-invite.webp" width="1261" height="375" loading="lazy" decoding="async"
+              alt="alice's and erin's terminals side by side after the exchange. alice's status line says erin accepted your chat invite, and erin is in her chats with 1 unread. erin's chat with alice shows her first message: thanks! this works.">
+          </picture>
+        </div>
+        <figcaption>alice types <code>/invite erin</code>. The invite turns up on
+          erin's screen; she selects it, presses Enter and answers <kbd>y</kbd>.
+          alice's client sees the acceptance, and erin's first message arrives.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="verify" aria-labelledby="verify-h">
+    <div class="wrap split">
+      <div class="prose">
+        <h2 id="verify-h">Checking a contact's key</h2>
+        <p>The first key you get for someone comes from their
+          <code>identity.json</code>, on trust. To check it, compare safety
+          numbers: <code>/verify dave</code> in the TUI, or <code>paf verify
+          dave</code>. You both see the same 60 digits, made with SHA-256 from
+          your two public keys. Read them to each other, in person or on the
+          phone. If every digit matches, each of you holds the other's real key;
+          say so, and paf puts <span class="mono">✓</span> beside the contact.</p>
+        <p>If a contact's key ever changes, because they made their account
+          again or because someone tampered with their <code>identity.json</code>,
+          paf does not switch to it. It keeps the old key, marks the contact
+          <span class="mono">!</span> and tells you to <code>/verify</code> them.
+          The number it shows then is for the new key: accept it only if it
+          matches theirs.</p>
+      </div>
+      <figure class="drawing">
+        <svg viewBox="0 0 400 404" role="img" aria-labelledby="sn-t sn-d">
+          <title id="sn-t">How a safety number is made</title>
+          <desc id="sn-d">alice's public key and dave's public key, in sorted order, go through SHA-256, which gives 60 digits in twelve groups of five: the same on both screens. These are alice's and dave's, as in the recording below. Read them to each other: if they all match, each of you has the other's real key. Another key on either side gives other digits.</desc>
+          <defs>
+            <marker id="sn-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+              <path class="d-acc" d="M0 0L10 5L0 10z"/>
+            </marker>
+            <g id="sn-key" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <circle cx="6" cy="6" r="5"/><path d="M11 6h14M20 6v5M24 6v4"/>
+            </g>
+          </defs>
+          <g fill="none" stroke="currentColor" stroke-width="1.5">
+            <rect x="4" y="4" width="186" height="44" rx="22"/>
+            <rect x="210" y="4" width="186" height="44" rx="22"/>
+          </g>
+          <use href="#sn-key" x="18" y="20"/><use href="#sn-key" x="224" y="20"/>
+          <g font-size="14.5" fill="currentColor">
+            <text x="54" y="31">alice's public key</text>
+            <text x="260" y="31">dave's public key</text>
+          </g>
+          <g class="d-acc-s" stroke-width="2.2" fill="none" marker-end="url(#sn-a)">
+            <path d="M97 52C97 74 180 70 192 88"/><path d="M303 52C303 74 220 70 208 88"/>
+            <path d="M200 148V172"/>
+          </g>
+          <rect class="d-accsoft d-acc-s" x="140" y="92" width="120" height="52" rx="8" stroke-width="1.4"/>
+          <g fill="currentColor" text-anchor="middle">
+            <text x="200" y="114" font-size="15" font-weight="700">SHA-256</text>
+            <text class="d-muted" x="200" y="133" font-size="12.5">keys sorted</text>
+          </g>
+          <rect class="d-soft" x="60" y="178" width="280" height="100" rx="8" stroke="currentColor" stroke-width="1.5"/>
+          <g class="d-mono" font-size="15" fill="currentColor" text-anchor="middle">
+            <!-- safety --><text x="200" y="212">73283 86460 96063 53690</text>
+            <text x="200" y="238">83318 67888 19232 32838</text>
+            <text x="200" y="264">74292 82054 24284 59543</text><!-- /safety -->
+          </g>
+          <text class="d-muted" x="200" y="300" font-size="13" text-anchor="middle">the same on both screens</text>
+          <path class="d-rule" d="M20 320H380" stroke-width="1.4"/>
+          <g font-size="14.5" fill="currentColor">
+            <text x="20" y="350">Read them to each other. If they all match,</text>
+            <text x="20" y="372">each of you has the other's real key.</text>
+            <text class="d-muted" x="20" y="396">Another key on either side gives other digits.</text>
+          </g>
+        </svg>
+      </figure>
+    </div>
+    <div class="wrap">
+      <figure class="demo" data-src="assets/demo-verify.json">
+        <div class="stage">
+          <picture>
+            <source media="(max-width: 699px)" srcset="assets/demo-verify-tall.webp" width="621" height="761">
+            <img src="assets/demo-verify.webp" width="1261" height="375" loading="lazy" decoding="async"
+              alt="alice's and dave's terminals side by side, each showing a box with their safety number. The twelve groups of five digits are identical on both screens.">
+          </picture>
+        </div>
+        <figcaption>alice and dave each type <code>/verify</code>. Their numbers
+          match (the same digits as in the drawing above), so each answers
+          <kbd>y</kbd>, and each then sees a <span class="mono">✓</span> beside
+          the other.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="security" aria-labelledby="security-h">
+    <div class="wrap">
+      <h2 id="security-h">Security</h2>
+      <div class="prose">
+        <p>All of the cryptography comes from the standard Python
+          <code>cryptography</code> package, and every algorithm is
+          FIPS-approved. Nothing is home-made.</p>
+      </div>
+      <div class="table">
+        <table>
+          <thead><tr><th scope="col">What</th><th scope="col">How it is protected</th></tr></thead>
+          <tbody>
+            <tr><td>Direct messages</td><td>ECDH on NIST P-256 between the two people's long-term keys, then HKDF-SHA256, then AES-256-GCM. Readable only with one of the two private keys.</td></tr>
+            <tr><td>Invites and replies</td><td>Sealed to the recipient: a fresh P-256 key each time, ECDH with the recipient's key, HKDF-SHA256, AES-256-GCM. Checked against the sender's published key before anything is done with them. Replies that carry no key are signed with HMAC-SHA256.</td></tr>
+            <tr><td>Groups</td><td>A random 256-bit key per group, sealed to each member when they are invited. Messages use a key derived from it with HKDF-SHA256, and AES-256-GCM.</td></tr>
+            <tr><td>Your config</td><td>Your private key, your contacts' keys, group keys and what you have read, in one file encrypted with AES-256-GCM under a key from your passphrase (PBKDF2-HMAC-SHA256, 600,000 iterations).</td></tr>
+            <tr><td>Names</td><td>A chat's directory is named from its pair key, so only the two people can tell whose it is. Group names are encrypted.</td></tr>
+            <tr><td>Presence</td><td>Each person's beacon file holds a read marker and a typing time per conversation, encrypted with keys derived from that conversation's key.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="note">
+        <h3>What it does not protect</h3>
+        <p>Read this before trusting it with anything serious.</p>
+        <ul>
+          <li><strong>No forward secrecy, and no key rotation.</strong> If your
+            private key leaks, every message to or from you can be read, past
+            ones included.</li>
+          <li><strong>A message proves only that its writer holds the
+            conversation's key.</strong> In a group, any member can write as any
+            other member.</li>
+          <li><strong>Your first key for someone is taken on trust</strong> from
+            their <code>identity.json</code>. Compare safety numbers with anyone
+            who matters.</li>
+          <li><strong>Removing someone from a group depends on their client
+            cooperating.</strong> It discards the key when it sees the notice,
+            but the group key is not changed.</li>
+          <li><strong>Traffic analysis.</strong> Anyone who can list the
+            directory still sees a good deal, below.</li>
+        </ul>
+        <h3>What a directory listing still shows</h3>
+        <ul>
+          <li>How many chats and groups there are, and how many messages each
+            holds.</li>
+          <li>Sizes and times: each message's file name starts with when it was
+            sent, and every file has a size and a modification time.</li>
+          <li>Who wrote each file. On a multi-user machine every message file
+            belongs to its sender's Unix account, so <code>ls -l</code> in a chat's
+            directory shows the two accounts writing there. Encryption cannot
+            hide that.</li>
+          <li>User names, group owners, and when people are active (unless they
+            turn presence off).</li>
+        </ul>
+        <p class="small">The manual has the details:
+          <a href="https://phone-a-friend.readthedocs.io/en/latest/security.html">the security model</a>,
+          what is authenticated and what is not, and how mixed versions behave.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="fips" aria-labelledby="fips-h">
+    <div class="wrap split">
+      <div class="prose">
+        <h2 id="fips-h">FIPS mode on RHEL 9 and Rocky 9</h2>
+        <p>paf uses only FIPS-approved algorithms. Whether they run inside a
+          FIPS-validated module depends on the OpenSSL that Python's
+          <code>cryptography</code> package is built against. The wheels on PyPI
+          bring their own OpenSSL, which is not validated; the distribution's
+          <code>python3-cryptography</code> on RHEL 9 or Rocky 9 uses the
+          system's, which is.</p>
+        <p><strong>paf.pyz is made for this.</strong> It carries no compiled
+          code and no OpenSSL, so it always runs on the system's. To install from
+          PyPI on such a host, let a virtual environment see the system
+          package:</p>
+      </div>
+      <div>
+        <div class="cmd"><pre><code>sudo dnf install python3-cryptography
+python3 -m venv --system-site-packages ~/paf-venv
+~/paf-venv/bin/pip install --no-deps phoneafriend
+~/paf-venv/bin/paf --version    # last line: "FIPS mode on"</code></pre></div>
+        <p><code>paf --version</code> ends with the OpenSSL in use and whether
+          it is in FIPS mode. When it is not, paf warns once and carries on, and
+          the TUI says so on its status line. CI runs the whole test suite on
+          Rocky Linux 9 with OpenSSL in FIPS mode.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="install" aria-labelledby="install-h">
+    <div class="wrap">
+      <h2 id="install-h">Install</h2>
+      <div class="split">
+        <div>
+          <h3>One file, no root, no pip</h3>
+          <p>Download <a href="https://github.com/MartinGallagher-code/phone_a_friend/releases/latest/download/paf.pyz">paf.pyz</a>
+            from the <a href="https://github.com/MartinGallagher-code/phone_a_friend/releases/latest">latest release</a>,
+            put it anywhere you can write, and run it:</p>
+          <div class="cmd"><pre><code>python3 paf.pyz --help</code></pre></div>
+          <p>It needs Python 3.9 or newer (RHEL 9, Rocky 9, Fedora, Debian 11 and
+            later, Ubuntu 22.04 and later) and the distribution's
+            <code>python3-cryptography</code>, which is often there already.
+            Without it, paf.pyz says so in one line. RHEL 8's
+            <code>python3</code> is 3.6, which is too old.</p>
+          <div class="cmd"><pre><code>sudo dnf install python3-cryptography   # RHEL, Rocky, Fedora
+sudo apt install python3-cryptography   # Debian, Ubuntu</code></pre></div>
+        </div>
+        <div>
+          <h3>From PyPI</h3>
+          <div class="cmd"><pre><code>pip install phoneafriend</code></pre></div>
+          <p>That installs the <code>paf</code> command. The package is
+            <code>phoneafriend</code>, with no separators.</p>
+          <h3>From a checkout</h3>
+          <div class="cmd"><pre><code>pip install .
+python3 tools/build_pyz.py   # builds dist/paf.pyz</code></pre></div>
+        </div>
+      </div>
+
+      <div class="split">
+        <div>
+          <h3>Set up a shared directory</h3>
+          <p>Any directory everyone can read and write will do: a POSIX group, an
+            NFS mount, sshfs. With a shared group:</p>
+          <div class="cmd"><pre><code>sudo mkdir -p /srv/paf
+sudo chgrp chatters /srv/paf
+sudo chmod 2770 /srv/paf</code></pre></div>
+          <p>The clients create everything inside it themselves.</p>
+        </div>
+        <div>
+          <h3>Start</h3>
+          <div class="cmd"><pre><code>paf --dir /srv/paf
+PAF_DIR=/srv/paf paf      # the same</code></pre></div>
+          <p>The first time, choose a user name and a passphrase. paf makes your
+            P-256 key pair; then invite someone with <code>/invite USER</code> or
+            <kbd>Ctrl-N</kbd>.</p>
+        </div>
+      </div>
+
+      <h3 id="migrate">Coming from 0.x</h3>
+      <div class="prose">
+        <p>Versions before 1.0 used X25519, ChaCha20-Poly1305 and scrypt. Later
+          versions read that data and move it to the FIPS algorithms: your
+          account moves the first time you log in, and your client re-encrypts
+          the messages you wrote. <code>paf migrate</code> does every
+          conversation at once and lists anything still in the old format,
+          which is messages from people who have not upgraded yet. On a FIPS host
+          OpenSSL refuses the old algorithms, so log in once on a machine that is
+          not in FIPS mode first.
+          <a href="https://phone-a-friend.readthedocs.io/en/latest/security.html#migrating-from-0-x">How migration works</a>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="commands" aria-labelledby="commands-h">
+    <div class="wrap">
+      <h2 id="commands-h">Keys and commands</h2>
+      <div class="split">
+        <div>
+          <h3>Keys</h3>
+          <div class="table"><table id="keys">
+            <tbody>
+              <tr><td><kbd>Up</kbd> <kbd>Down</kbd></td><td>select in the left pane</td></tr>
+              <tr><td><kbd>Enter</kbd></td><td>open the selection, or send</td></tr>
+              <tr><td><kbd>Ctrl-N</kbd></td><td>invite a user to chat</td></tr>
+              <tr><td><kbd>Ctrl-G</kbd></td><td>create a group</td></tr>
+              <tr><td><kbd>Ctrl-O</kbd></td><td>invite a user to the open group</td></tr>
+              <tr><td><kbd>Ctrl-F</kbd></td><td>search every conversation</td></tr>
+              <tr><td><kbd>PgUp</kbd> <kbd>PgDn</kbd></td><td>scroll the conversation, or the key reference</td></tr>
+              <tr><td><kbd>Left</kbd> <kbd>Right</kbd></td><td>move the cursor in the input line</td></tr>
+              <tr><td><kbd>Home</kbd> <kbd>End</kbd></td><td>start or end of the line (also <kbd>Ctrl-A</kbd> <kbd>Ctrl-E</kbd>)</td></tr>
+              <tr><td><kbd>Backspace</kbd> <kbd>Del</kbd></td><td>delete before or under the cursor</td></tr>
+              <tr><td><kbd>Esc</kbd></td><td>clear the input line, or quit</td></tr>
+            </tbody>
+          </table></div>
+          <h3>Mouse</h3>
+          <div class="table"><table id="mouse">
+            <tbody>
+              <tr><td>click</td><td>open a chat or group; select an invite or a user</td></tr>
+              <tr><td>double-click</td><td>open or act on any item</td></tr>
+              <tr><td>right-click</td><td>a menu of the item's actions</td></tr>
+              <tr><td>wheel</td><td>scroll what is under the pointer</td></tr>
+            </tbody>
+          </table></div>
+        </div>
+        <div>
+          <h3>Slash commands</h3>
+          <p class="small muted">Typed into the input line. They work in any
+            terminal, even one that keeps <kbd>Ctrl</kbd> or function keys for
+            itself.</p>
+          <div class="table"><table id="slash">
+            <tbody>
+              <tr><td><code>/invite USER</code></td><td>invite a user to chat</td></tr>
+              <tr><td><code>/unfriend USER</code></td><td>stop chatting with a user</td></tr>
+              <tr><td><code>/verify USER</code></td><td>check a contact's key (safety number)</td></tr>
+              <tr><td><code>/group NAME</code></td><td>create a group</td></tr>
+              <tr><td><code>/ginvite USER</code></td><td>invite a user to the open group</td></tr>
+              <tr><td><code>/gremove USER</code></td><td>remove a user from the open group</td></tr>
+              <tr><td><code>/leave</code></td><td>leave the open group</td></tr>
+              <tr><td><code>/rename NAME</code></td><td>rename the open group (its owner)</td></tr>
+              <tr><td><code>/delete</code></td><td>delete the open group (its owner)</td></tr>
+              <tr><td><code>/presence on|off</code></td><td>show others when you are active, typing and what you have read</td></tr>
+              <tr><td><code>/search WORDS</code></td><td>messages with all the words, anywhere</td></tr>
+              <tr><td><code>/menu</code></td><td>the selected item's menu</td></tr>
+              <tr><td><code>/help</code></td><td>the key reference, over a conversation</td></tr>
+              <tr><td><code>/quit</code></td><td>quit</td></tr>
+            </tbody>
+          </table></div>
+        </div>
+      </div>
+
+      <h3 id="cli">The command line</h3>
+      <div class="prose">
+        <p>The TUI sits on a full command line. Every operation is a subcommand,
+          for scripts, cron jobs and CI; <code>--passphrase</code> or
+          <code>$PAF_PASSPHRASE</code> saves the prompt.</p>
+      </div>
+      <div class="split">
+        <div class="table"><table id="subcommands">
+          <tbody>
+            <tr><td><code>paf tui</code></td><td>launch the TUI (the default)</td></tr>
+            <tr><td><code>paf register</code></td><td>register a new user</td></tr>
+            <tr><td><code>paf invite</code></td><td>invite a user to chat or to a group</td></tr>
+            <tr><td><code>paf remove</code></td><td>unfriend a user, or remove a user from a group</td></tr>
+            <tr><td><code>paf verify</code></td><td>show a contact's safety number, to compare with theirs, and mark them verified</td></tr>
+            <tr><td><code>paf invites</code></td><td>list incoming invites</td></tr>
+            <tr><td><code>paf accept</code></td><td>accept pending invites</td></tr>
+            <tr><td><code>paf create-group</code></td><td>create a group</td></tr>
+            <tr><td><code>paf rename-group</code></td><td>rename a group you own</td></tr>
+            <tr><td><code>paf delete-group</code></td><td>delete a group you own (readable for a few days, then removed)</td></tr>
+            <tr><td><code>paf send</code></td><td>send a message</td></tr>
+            <tr><td><code>paf read</code></td><td>print a conversation</td></tr>
+            <tr><td><code>paf status</code></td><td>show contacts, groups and unread counts</td></tr>
+            <tr><td><code>paf search</code></td><td>print every message containing all the words</td></tr>
+            <tr><td><code>paf presence</code></td><td>show contacts' presence; <code>on</code> or <code>off</code>: share yours (on by default)</td></tr>
+            <tr><td><code>paf migrate</code></td><td>re-encrypt your 0.x messages with the FIPS algorithms</td></tr>
+          </tbody>
+        </table></div>
+        <figure>
+          <pre class="session"><code><!-- cli -->$ paf -d /srv/paf -u alice register
+registered alice
+$ paf -d /srv/paf -u alice invite bob
+chat invite (with your public key) pushed to bob
+$ paf -d /srv/paf -u bob accept --from alice
+accepted: chat with alice
+$ paf -d /srv/paf -u bob send --to alice 'lunch at noon?'
+sent
+$ paf -d /srv/paf -u alice status
+* bob accepted your chat invite
+user: alice
 contacts:
-  bob  (unread: 0)
-  dave  (unread: 2)
+  bob  (unread: 1)
 groups:
-  #book-club [cb9937404fd9ba10]  (unread: 1)</span></pre></div>
+$ paf -d /srv/paf -u alice read --to bob
+[bob] lunch at noon?<!-- /cli --></code></pre>
+          <figcaption>A real session, as <code>tools/site_shots.py</code> ran
+            it (bob registered too, off screen).</figcaption>
+        </figure>
+      </div>
     </div>
-  </div>
-</section>
+  </section>
+
+  <section id="new" aria-labelledby="new-h">
+    <div class="wrap">
+      <h2 id="new-h">What's new</h2>
+      <ul class="news prose">
+        <li><span class="v">2.1.3<span class="d">2026-12-09</span></span>
+          <span>This website, rebuilt with real screenshots and recordings of the
+            client, and nothing loaded from other sites.</span></li>
+        <li><span class="v">2.1.2<span class="d">2026-11-20</span></span>
+          <span>A release is published only when its tag matches the version and
+            the whole of CI passes on that commit. The source package carries
+            the full test suite.</span></li>
+        <li><span class="v">2.1.1<span class="d">2026-11-17</span></span>
+          <span>Running a release again no longer fails on files already on
+            PyPI.</span></li>
+        <li><span class="v">2.1.0<span class="d">2026-11-17</span></span>
+          <span>Invites and replies are checked against the sender's key, so
+            nobody on the share can swap a contact's key. Safety numbers,
+            <span class="mono">✓</span> and <span class="mono">!</span>.</span></li>
+        <li><span class="v">2.0.0<span class="d">2026-11-17</span></span>
+          <span>Chat directories no longer show who talks to whom. Everyone who
+            shares a directory upgrades together.</span></li>
+        <li><span class="v">1.4.0<span class="d">2026-11-17</span></span>
+          <span>Search every conversation.</span></li>
+        <li><span class="v">1.3.0<span class="d">2026-11-17</span></span>
+          <span>Presence, typing and read receipts.</span></li>
+        <li><span class="v">1.2.0<span class="d">2026-11-17</span></span>
+          <span>Rename and delete groups; group names encrypted.</span></li>
+        <li><span class="v">1.1.0<span class="d">2026-11-17</span></span>
+          <span>paf.pyz, the whole program in one file.</span></li>
+        <li><span class="v">1.0.0<span class="d">2026-11-17</span></span>
+          <span>FIPS-approved algorithms only, with 0.x data migrated.</span></li>
+      </ul>
+      <p class="small"><a href="https://github.com/MartinGallagher-code/phone_a_friend/blob/main/CHANGELOG.md">The full changelog</a> ·
+        <a href="https://github.com/MartinGallagher-code/phone_a_friend/releases">Releases</a></p>
+    </div>
+  </section>
+
+  <section id="questions" aria-labelledby="questions-h">
+    <div class="wrap">
+      <h2 id="questions-h">Questions</h2>
+      <div class="prose">
+        <details>
+          <summary>Is there really no server?</summary>
+          <p>None. The clients only read and write files in the shared
+            directory. Whatever keeps that directory available (the machine it
+            is on, or your NFS server) is all there is.</p>
+        </details>
+        <details>
+          <summary>What if someone deletes the files?</summary>
+          <p>The client sets the sticky bit on the directories it shares, so
+            people cannot delete or rename each other's files there; a
+            directory's owner and root still can. paf keeps no other copy.
+            Your messages, and your keys in
+            <code>users/&lt;name&gt;/config.enc</code> (encrypted under your
+            passphrase), live only in the shared directory, which is also why
+            you can log in from any machine that sees it. Back it up as you
+            would anything else that matters.</p>
+        </details>
+        <details>
+          <summary>Does it work over NFS?</summary>
+          <p>Yes, or over anything else that gives everyone the same directory.
+            NFS caches file attributes for a few seconds up to a minute, so
+            presence there is coarse and a typing indicator can arrive late or
+            not at all. Messages and read receipts arrive, just with that
+            delay.</p>
+        </details>
+        <details>
+          <summary>Is it FIPS 140 compliant?</summary>
+          <p>It uses only FIPS-approved algorithms. They run in a validated
+            module when <code>cryptography</code> is bound to a FIPS-validated
+            OpenSSL in FIPS mode, as on RHEL 9 or Rocky 9 with the distribution's
+            package. <a href="#fips">How to set that up</a>.</p>
+        </details>
+        <details>
+          <summary>Who can see that I am online?</summary>
+          <p>Anyone who can list the shared directory can tell from your beacon
+            file that you are active, and roughly when. Only the people in a
+            conversation can read your read marker and typing time for it.
+            <code>/presence off</code>, or <code>paf presence off</code>, stops
+            writing the beacon and deletes yours.</p>
+        </details>
+        <details>
+          <summary>Do we all need the same version?</summary>
+          <p>The same major version. 2.0 and 2.1 read each other's files. A 1.x
+            client cannot find the chats 2.0 writes, and 0.x cannot read what
+            1.0 writes, so when a directory moves to a new major version,
+            everyone who uses it upgrades.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+</main>
 
 <footer>
-  <div class="quality">
-    <span><b>100%</b> test coverage, enforced in CI</span>
-    <span><b>REUSE</b>-compliant licensing</span>
-    <span><b>GPL-3.0-or-later</b></span>
-    <span><b>Python ≥ 3.9</b> · Linux</span>
+  <div class="wrap">
+    <p>phone_a_friend is free software: © 2026 Martin J. Gallagher, under the
+      GNU General Public License, version 3 or later. This page loads nothing
+      from any other site.</p>
+    <ul>
+      <li><a href="https://github.com/MartinGallagher-code/phone_a_friend">Source on GitHub</a></li>
+      <li><a href="https://pypi.org/project/phoneafriend/">PyPI</a></li>
+      <li><a href="https://phone-a-friend.readthedocs.io/">Manual</a></li>
+      <li><a href="https://github.com/MartinGallagher-code/phone_a_friend/blob/main/CHANGELOG.md">Changelog</a></li>
+      <li><a href="https://github.com/MartinGallagher-code/phone_a_friend/releases">Releases</a></li>
+      <li><a href="https://github.com/MartinGallagher-code/phone_a_friend/issues">Issues</a></li>
+    </ul>
   </div>
-  <p>
-    <a href="https://github.com/MartinGallagher-code/phone_a_friend">GitHub</a> ·
-    <a href="https://pypi.org/project/phoneafriend/">PyPI</a> ·
-    <a href="https://github.com/MartinGallagher-code/phone_a_friend/issues">Issues</a>
-  </p>
-  <p style="margin-top:.6rem">© 2026 Martin J. Gallagher · <span class="mono">☎ phone_a_friend</span></p>
 </footer>
 
+<dialog class="viewer" aria-label="Screenshot, full size">
+  <figure>
+    <img alt="">
+    <figcaption></figcaption>
+  </figure>
+  <div class="nav">
+    <button type="button" data-step="-1">Previous</button>
+    <button type="button" data-step="1">Next</button>
+    <button type="button" data-close>Close</button>
+  </div>
+</dialog>
+
 <script>
-// screenshot tabs
-document.getElementById('shotTabs').addEventListener('click', function (e) {
-  var btn = e.target.closest('button');
-  if (!btn) return;
-  document.querySelectorAll('#shotTabs button').forEach(function (b) { b.classList.remove('on'); });
-  document.querySelectorAll('.shot').forEach(function (s) { s.classList.remove('on'); });
-  btn.classList.add('on');
-  document.getElementById('shot' + btn.dataset.shot).classList.add('on');
-});
-
-// copy pip command
-document.getElementById('pipbox').addEventListener('click', function () {
-  var box = this;
-  navigator.clipboard.writeText('pip install phoneafriend').then(function () {
-    box.classList.add('flash');
-    setTimeout(function () { box.classList.remove('flash'); }, 1200);
-  });
-});
-
-// hero typing animation
 (function () {
-  var pre = document.getElementById('heroPre');
-  var script = [
-    { t: 'cmd', text: 'pip install phoneafriend' },
-    { t: 'out', text: 'Successfully installed phoneafriend', cls: 'ok' },
-    { t: 'cmd', text: 'paf -d /srv/paf -u alice invite bob' },
-    { t: 'out', text: 'chat invite (with your public key) pushed to bob' },
-    { t: 'cmd', text: 'paf -d /srv/paf -u alice send --to bob "hello, friend"' },
-    { t: 'out', text: 'sent' },
-    { t: 'cmd', text: 'paf --dir /srv/paf' },
-    { t: 'out', text: '... launching TUI', cls: 'ok' }
-  ];
-  var lines = [];
-  var li = 0, ci = 0;
-  function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
-  function render(partial) {
-    var htmlStr = lines.map(function (l) {
-      return l.t === 'cmd'
-        ? '<span class="t-grn">$</span> ' + esc(l.text)
-        : '<span class="' + (l.cls || 'out') + '">' + esc(l.text) + '</span>';
-    }).join('\n');
-    if (partial !== undefined) {
-      htmlStr += (htmlStr ? '\n' : '') + '<span class="t-grn">$</span> ' + esc(partial);
-    }
-    pre.innerHTML = htmlStr + '<span class="cursor"></span>';
+  "use strict";
+  var root = document.documentElement;
+  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+  var system = window.matchMedia("(prefers-color-scheme: dark)");
+
+  // ----- light and dark: follows the system until you choose
+  var themeButton = document.querySelector(".theme");
+  function isDark() {
+    var t = root.dataset.theme;
+    return t ? t === "dark" : system.matches;
   }
-  function step() {
-    if (li >= script.length) {
-      setTimeout(function () { lines = []; li = 0; ci = 0; step(); }, 6000);
-      return;
+  function showTheme() {
+    var dark = isDark();
+    themeButton.querySelector("span").textContent = dark ? "Light" : "Dark";
+    themeButton.setAttribute("aria-label", dark ? "Use the light theme" : "Use the dark theme");
+  }
+  themeButton.hidden = false;
+  showTheme();
+  themeButton.addEventListener("click", function () {
+    var next = isDark() ? "light" : "dark";
+    root.dataset.theme = next;
+    try { localStorage.setItem("paf-theme", next); } catch (e) {}
+    showTheme();
+  });
+  if (system.addEventListener) system.addEventListener("change", showTheme);
+
+  // ----- copy buttons on commands (without the comments after #)
+  if (navigator.clipboard) {
+    document.querySelectorAll(".cmd").forEach(function (box) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "copy";
+      b.textContent = "Copy";
+      b.addEventListener("click", function () {
+        var text = box.querySelector("code").textContent.split("\n")
+          .map(function (l) { return l.replace(/\s+#.*$/, ""); }).join("\n");
+        navigator.clipboard.writeText(text).then(function () {
+          b.textContent = "Copied";
+          setTimeout(function () { b.textContent = "Copy"; }, 1600);
+        });
+      });
+      box.appendChild(b);
+    });
+  }
+
+  // ----- the screenshot viewer: full size, arrow keys, Esc closes
+  var viewer = document.querySelector("dialog.viewer");
+  var links = Array.prototype.slice.call(document.querySelectorAll(".gallery a"));
+  var current = 0;
+  function show(i) {
+    current = (i + links.length) % links.length;
+    var a = links[current], small = a.querySelector("img"), big = viewer.querySelector("img");
+    big.src = a.getAttribute("href");
+    big.alt = small.alt;
+    big.width = small.width * 2;
+    big.height = small.height * 2;
+    viewer.querySelector("figcaption").innerHTML = a.parentNode.querySelector("figcaption").innerHTML;
+  }
+  if (viewer && viewer.showModal) {
+    links.forEach(function (a, i) {
+      a.addEventListener("click", function (e) {
+        e.preventDefault();
+        show(i);
+        viewer.showModal();
+      });
+    });
+    viewer.addEventListener("click", function (e) {
+      var step = e.target.getAttribute("data-step");
+      if (step) show(current + Number(step));
+      else if (e.target.hasAttribute("data-close") || e.target === viewer) viewer.close();
+    });
+    viewer.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowRight") show(current + 1);
+      if (e.key === "ArrowLeft") show(current - 1);
+    });
+  }
+
+  // ----- the demos: recordings of the real client, played back as text
+  function esc(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+  function glyphs(text) {
+    // a character a fallback font may draw at another width gets a box
+    // exactly one column wide, so the columns stay straight
+    var out = "";
+    for (var i = 0; i < text.length; i++) {
+      var ch = text[i], c = ch.charCodeAt(0);
+      if (c < 0x80 || (c >= 0x2500 && c <= 0x257f)) out += esc(ch);
+      else out += '<i class="g">' + esc(ch) + (ch === "✉" ? "︎" : "") + "</i>";
     }
-    var cur = script[li];
-    if (cur.t === 'cmd') {
-      if (ci <= cur.text.length) {
-        render(cur.text.slice(0, ci));
-        ci++;
-        setTimeout(step, 28 + Math.random() * 45);
-      } else {
-        lines.push(cur); li++; ci = 0;
-        render();
-        setTimeout(step, 350);
+    return out;
+  }
+  function rowHtml(runs, cursorX) {
+    var cells = [];
+    runs.forEach(function (run) {
+      for (var i = 0; i < run[0].length; i++) cells.push([run[0][i], run[1]]);
+    });
+    if (cursorX !== null) {
+      while (cells.length <= cursorX) cells.push([" ", ""]);
+      cells[cursorX] = [cells[cursorX][0], (cells[cursorX][1] + " cur").trim()];
+    }
+    var html = "", run = "", cls = null;
+    cells.concat([["", null]]).forEach(function (cell) {
+      if (cell[1] !== cls && run) {
+        html += cls ? '<span class="' + cls + '">' + glyphs(run) + "</span>" : glyphs(run);
+        run = "";
       }
-    } else {
-      lines.push(cur); li++;
-      render();
-      setTimeout(step, 550);
-    }
+      cls = cell[1];
+      run += cell[0];
+    });
+    return html;
   }
-  render('');
-  step();
+
+  function Demo(fig) {
+    var self = this;
+    this.fig = fig;
+    this.stage = fig.querySelector(".stage");
+    var controls = document.createElement("div");
+    controls.className = "demo-controls";
+    this.button = document.createElement("button");
+    this.button.type = "button";
+    this.button.textContent = "Play";
+    this.again = document.createElement("button");
+    this.again.type = "button";
+    this.again.textContent = "Start again";
+    controls.appendChild(this.button);
+    controls.appendChild(this.again);
+    fig.appendChild(controls);
+    this.button.addEventListener("click", function () {
+      if (self.playing) self.pause(false); else self.play();
+    });
+    this.again.addEventListener("click", function () { self.restart(); });
+    new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        self.visible = e.isIntersecting;
+        if (self.visible) {
+          if (!self.rec) self.load();
+          else if (self.autopaused || (!self.started && !reduce.matches)) self.play();
+        } else if (self.playing) {
+          self.pause(true);
+        }
+      });
+    }, { threshold: 0.35 }).observe(fig);
+  }
+  Demo.prototype.load = function () {
+    var self = this;
+    if (this.loading) return;
+    this.loading = true;
+    fetch(this.fig.getAttribute("data-src")).then(function (r) { return r.json(); }).then(function (rec) {
+      self.rec = rec;
+      self.build();
+      if (self.wanted || (self.visible && !reduce.matches)) self.play();
+    }).catch(function () { self.fig.querySelector(".demo-controls").remove(); });
+  };
+  Demo.prototype.build = function () {
+    var rec = this.rec, player = document.createElement("div"), panes = document.createElement("div");
+    player.className = "player";
+    player.setAttribute("aria-hidden", "true");
+    panes.className = "panes";
+    this.rows = [];
+    for (var p = 0; p < rec.panes.length; p++) {
+      var win = document.createElement("div"), scr = document.createElement("div"), rows = [];
+      win.className = "win";
+      win.innerHTML = '<div class="bar"><b>' + esc(rec.panes[p]) + "</b><span>paf --dir /srv/paf</span></div>";
+      scr.className = "scr";
+      scr.style.width = "calc(" + rec.cols + "ch + 20px)";
+      for (var y = 0; y < rec.rows; y++) {
+        var r = document.createElement("div");
+        r.className = "r";
+        scr.appendChild(r);
+        rows.push(r);
+      }
+      win.appendChild(scr);
+      panes.appendChild(win);
+      this.rows.push(rows);
+    }
+    player.appendChild(panes);
+    this.stage.appendChild(player);
+    this.panes = panes;
+    var self = this;
+    new ResizeObserver(function () { self.fit(); }).observe(this.stage);
+  };
+  Demo.prototype.fit = function () {
+    // the text terminals are scaled to cover the still exactly
+    if (!this.panes) return;
+    this.panes.style.transform = "none";
+    var w = this.panes.offsetWidth, h = this.panes.offsetHeight;
+    var box = this.stage.getBoundingClientRect();
+    if (!w || !h || !box.width) return;
+    this.panes.style.transform = "scale(" + Math.min(box.width / w, box.height / h) + ")";
+  };
+  Demo.prototype.reset = function () {
+    var rec = this.rec;
+    this.screens = rec.panes.map(function () {
+      var rows = [];
+      for (var y = 0; y < rec.rows; y++) rows.push([]);
+      return { rows: rows, cursor: null };
+    });
+    this.index = 0;
+    this.elapsed = 0;
+    this.rows.forEach(function (rows) { rows.forEach(function (r) { r.textContent = ""; }); });
+  };
+  Demo.prototype.apply = function (frame) {
+    var screen = this.screens[frame[1]], rows = this.rows[frame[1]], dirty = {};
+    Object.keys(frame[2]).forEach(function (y) { screen.rows[+y] = frame[2][y]; dirty[y] = true; });
+    if (screen.cursor) dirty[screen.cursor[0]] = true;
+    screen.cursor = frame[3];
+    if (screen.cursor) dirty[screen.cursor[0]] = true;
+    Object.keys(dirty).forEach(function (y) {
+      var cx = screen.cursor && screen.cursor[0] === +y ? screen.cursor[1] : null;
+      rows[+y].innerHTML = rowHtml(screen.rows[+y], cx);
+    });
+  };
+  Demo.prototype.play = function () {
+    if (!this.rec) { this.wanted = true; this.load(); return; }
+    if (this.index === undefined || this.done) { this.reset(); this.done = false; }
+    this.started = true;
+    this.playing = true;
+    this.autopaused = false;
+    this.fig.classList.add("playing");
+    this.fig.classList.remove("paused");
+    this.button.textContent = "Pause";
+    this.fit();
+    this.startAt = performance.now() - this.elapsed;
+    this.step();
+  };
+  Demo.prototype.pause = function (auto) {
+    clearTimeout(this.timer);
+    this.playing = false;
+    this.autopaused = auto;
+    this.elapsed = performance.now() - this.startAt;
+    this.fig.classList.remove("playing");
+    this.fig.classList.add("paused");
+    this.button.textContent = "Play";
+  };
+  Demo.prototype.restart = function () {
+    clearTimeout(this.timer);
+    if (!this.rec) { this.play(); return; }
+    this.reset();
+    this.done = false;
+    this.play();
+  };
+  Demo.prototype.step = function () {
+    var self = this, rec = this.rec, now = performance.now() - this.startAt;
+    while (this.index < rec.frames.length && rec.frames[this.index][0] <= now) {
+      this.apply(rec.frames[this.index]);
+      this.index++;
+    }
+    if (now < rec.length) {
+      var next = this.index < rec.frames.length ? rec.frames[this.index][0] : rec.length;
+      this.timer = setTimeout(function () { self.step(); }, Math.max(16, next - now));
+    } else if (reduce.matches) {
+      // asked for less motion: once through, then it stays on its last frame
+      this.done = true;
+      this.pause(false);
+    } else {
+      this.reset();
+      this.startAt = performance.now();
+      this.step();
+    }
+  };
+  if ("IntersectionObserver" in window && "ResizeObserver" in window && window.fetch) {
+    document.querySelectorAll("figure.demo").forEach(function (fig) { new Demo(fig); });
+  }
 })();
 </script>
 </body>

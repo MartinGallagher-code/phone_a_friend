@@ -29,6 +29,25 @@ also the PyPI long description, so its links are absolute. `docs/*.rst` is
 the Sphinx site on Read the Docs, and `docs/index.html` is the GitHub Pages
 site.
 
+`docs/index.html` is one hand-written file that loads nothing from any other
+site: no badges, fonts or scripts from elsewhere. Its pictures and
+recordings (`docs/assets/`, all but `logo.svg`), its command-line session
+and the safety number in its third drawing, and the screen at the top of
+README.md all come from the real client: `tools/site_shots.py` runs this
+checkout's `paf` in pseudo-terminals and writes them (PAF-013). Run it again
+when the TUI's screens or the CLI's output change, and commit what it
+writes:
+
+```bash
+pip install pyte playwright pillow && playwright install chromium
+python tools/site_shots.py   # ~90 s; PAF_SHOTS_CHROMIUM=/path/to/chrome if Playwright's own is missing
+```
+
+Its keys come from fixed seeds and its clock is fixed, so a run with nothing
+changed rewrites every file byte for byte, and `git status` stays clean.
+The page's tables of keys, slash commands and subcommands are written by
+hand: keep them in step with `KEY_REFERENCE` in `tui.py` and `paf --help`.
+
 Clients of different versions meet in the same shared directory, so its
 layout and file formats are part of the interface: a version that can no
 longer read a directory, or a `config.enc`, that an earlier version wrote is

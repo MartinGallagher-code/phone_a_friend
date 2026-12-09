@@ -31,7 +31,7 @@ autodoc_default_options = {
 
 # The GitHub Pages landing page lives in this directory too; it is not a
 # Sphinx source file.
-exclude_patterns = ["_build", "index.html", "requirements.txt"]
+exclude_patterns = ["_build", "index.html", "assets", "requirements.txt"]
 
 html_theme = "sphinx_rtd_theme"
 html_theme_options = {

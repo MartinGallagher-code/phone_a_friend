@@ -3,13 +3,13 @@
 [![PyPI](https://img.shields.io/pypi/v/phoneafriend?label=PyPI)](https://pypi.org/project/phoneafriend/)
 [![Python versions](https://img.shields.io/pypi/pyversions/phoneafriend)](https://pypi.org/project/phoneafriend/)
 [![CI](https://github.com/MartinGallagher-code/phone_a_friend/actions/workflows/ci.yml/badge.svg)](https://github.com/MartinGallagher-code/phone_a_friend/actions/workflows/ci.yml)
-[![Documentation Status](https://readthedocs.org/projects/phoneafriend/badge/?version=latest)](https://phoneafriend.readthedocs.io/en/latest/)
+[![Documentation Status](https://readthedocs.org/projects/phone-a-friend/badge/?version=latest)](https://phone-a-friend.readthedocs.io/en/latest/)
 [![Coverage](https://img.shields.io/badge/coverage-100%25-brightgreen)](https://github.com/MartinGallagher-code/phone_a_friend/actions/workflows/ci.yml)
 [![REUSE status](https://api.reuse.software/badge/github.com/MartinGallagher-code/phone_a_friend)](https://api.reuse.software/info/github.com/MartinGallagher-code/phone_a_friend)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](https://www.gnu.org/licenses/gpl-3.0.html)
 
 **Website:** <https://martingallagher-code.github.io/phone_a_friend/>
-**Documentation:** <https://phoneafriend.readthedocs.io/>
+**Documentation:** <https://phone-a-friend.readthedocs.io/>
 
 Serverless, end-to-end-encrypted chat for people who share access to the same
 Linux directory (an NFS mount, a group-writable `/srv/chat`, a shared home
@@ -17,20 +17,25 @@ server, ...). There is **no server process**: every client reads and writes
 plain files in the shared directory and does all encryption, decryption,
 sending and receiving itself. A curses TUI runs in any bash terminal.
 
+<!-- screen -->
 ```
-┌─ INVITES ────────────┬─ chat with bob ────────────────────────────┐
-│ ✉ carol (chat)      │ 09:12 bob:   lunch?                        │
-│ CHATS                │ 09:13 alice: sure - where?                 │
-│  bob                 │ 09:14 bob:   the usual                     │
-│  dave ●2             │                                            │
-│ GROUPS               │                                            │
-│  #book-club ●1       ├────────────────────────────────────────────┤
-│ USERS                │ > see you at noo▊                         │
-│  + erin              │                                            │
-├──────────────────────┴────────────────────────────────────────────┤
-│ Enter open/send  right-click or /menu: menu           /help: keys │
-└───────────────────────────────────────────────────────────────────┘
+INVITES               │ chat with bob (active) - verified ✓
+ ✉ carol (chat)       │ ───────────────────────────────────────────────
+CHATS                 │
+ •bob ✓               │
+ ◦dave ●2             │
+  frank               │
+GROUPS                │ 08:58 bob: morning! still on for lunch?
+  #book-club ●1       │ 08:59 alice: yes, where?
+USERS                 │ 09:01 bob: the noodle place on fifth
+ + carol              │ 09:03 alice: see you at noon then
+ + erin               │   ✓ read by bob
+                      │   bob is typing...
+                      │ ───────────────────────────────────────────────
+                      │ > I'll bring the book
+ Enter open/send  right-click or /menu: menu               /help: keys
 ```
+<!-- /screen -->
 
 ## Features
 
@@ -130,14 +135,14 @@ sending and receiving itself. A curses TUI runs in any bash terminal.
 * Every encrypted file names its format (`"v": 2`). Accounts and messages
   that 0.x wrote with X25519, ChaCha20-Poly1305 and scrypt are migrated, not
   dropped: see
-  [Migrating from 0.x](https://phoneafriend.readthedocs.io/en/latest/security.html#migrating-from-0-x).
+  [Migrating from 0.x](https://phone-a-friend.readthedocs.io/en/latest/security.html#migrating-from-0-x).
 * Out of scope: forward secrecy/key rotation; authenticating each
   *message* beyond conversation-key possession (anyone holding a group's key
   can write as any member of it); a user's *first* key, which is taken from
   their `identity.json` on trust, so compare safety numbers for anyone who
   matters; traffic analysis (filenames reveal timing; file ownership and
   counts are visible, below); and revoking group keys. See
-  [What is authenticated](https://phoneafriend.readthedocs.io/en/latest/security.html#what-is-authenticated).
+  [What is authenticated](https://phone-a-friend.readthedocs.io/en/latest/security.html#what-is-authenticated).
 
 ### What a directory listing still shows
 
