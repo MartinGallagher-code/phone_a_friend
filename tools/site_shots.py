@@ -14,12 +14,16 @@ came out of the client.
 
 It writes, under ``docs/assets/``:
 
-- ``shot-*.webp``: screenshots of one terminal, for the page's gallery;
+- ``shot-*.png``: screenshots of one terminal, for the page's gallery;
 - ``demo-*.json``: recordings of two terminals side by side, which the
   page's own small player plays back as text;
-- ``demo-*.webp``: a still of each recording, shown when it cannot play,
-  and ``demo-*-tall.webp``, the same with the terminals one above the
+- ``demo-*.png``: a still of each recording, shown when it cannot play,
+  and ``demo-*-tall.png``, the same with the terminals one above the
   other, for phones;
+
+The pictures are PNG, not WebP, because some workplace web filters block
+WebP files while letting the page through (PAF-014). Each is an indexed
+PNG of 256 colours: see ``indexed()``.
 
 (``logo.svg`` there is drawn by hand). It also writes what the client
 prints into the text: the screen at the top of ``README.md`` (between its
@@ -943,8 +947,52 @@ def window_html(user: str, screen) -> str:
     )
 
 
+#: How many of a picture's commonest colours ``indexed()`` keeps exactly.
+EXACT_COLOURS = 192
+
+
+def indexed(image):
+    """``image`` (RGBA) as a 256-colour palette image, for a small PNG.
+
+    A screen drawn this way has under 2,000 colours, nearly all of them the
+    anti-aliased edges of letters. The 192 commonest (the background, the
+    text colours: over 99% of the pixels) go into the palette exactly. The
+    other 64 slots are filled from the rest, each time with the colour
+    farthest from what the palette holds already, weighted by how often it
+    occurs, and every remaining colour is drawn with its nearest entry. No
+    channel of any pixel moves by more than a few levels, which cannot be
+    seen, and the file is a third of a full-colour PNG's size. Ties are
+    broken on the colour itself, so the same screen always gives the same
+    bytes.
+    """
+    from PIL import Image
+
+    def dist(a, b):
+        return sum((x - y) ** 2 for x, y in zip(a, b))
+
+    colours = sorted(image.getcolors(maxcolors=1 << 24), key=lambda nc: (-nc[0], nc[1]))
+    palette = [c for _, c in colours[:EXACT_COLOURS]]
+    rest = {c: n for n, c in colours[EXACT_COLOURS:]}
+    gap = {c: min(dist(c, p) for p in palette) for c in rest}
+    while len(palette) < 256 and gap:
+        pick = max(gap, key=lambda c: (gap[c] * rest[c] ** 0.5, c))
+        palette.append(pick)
+        del gap[pick]
+        for c in gap:
+            gap[c] = min(gap[c], dist(c, pick))
+    index = {c: i for i, c in enumerate(palette)}
+    for c in rest:
+        if c not in index:
+            index[c] = min(range(len(palette)), key=lambda i: (dist(palette[i], c), i))
+    pixels = getattr(image, "get_flattened_data", image.getdata)()  # getdata before Pillow 13
+    out = Image.frombytes("P", image.size, bytes(index[p] for p in pixels))
+    out.putpalette([v for c in palette for v in c[:3]])
+    out.info["transparency"] = bytes(c[3] for c in palette)
+    return out
+
+
 def render(pages, out_dir: str) -> None:
-    """Draw each (name, [(user, screen), ...], tall) as out_dir/name.webp,
+    """Draw each (name, [(user, screen), ...], tall) as out_dir/name.png,
     the terminals side by side, or one above the other when ``tall``."""
     from PIL import Image
     from playwright.sync_api import sync_playwright
@@ -961,10 +1009,10 @@ def render(pages, out_dir: str) -> None:
             )
             page.evaluate("document.fonts.ready")
             png = page.locator(".stage").screenshot(omit_background=True)
-            image = Image.open(io.BytesIO(png))
-            path = os.path.join(out_dir, name + ".webp")
-            image.save(path, "WEBP", lossless=True, quality=100, method=6)
-            print(f"  {name}.webp  {image.width}x{image.height}  {os.path.getsize(path):,} bytes")
+            image = Image.open(io.BytesIO(png)).convert("RGBA")
+            path = os.path.join(out_dir, name + ".png")
+            indexed(image).save(path, "PNG", optimize=True)
+            print(f"  {name}.png  {image.width}x{image.height}  {os.path.getsize(path):,} bytes")
         browser.close()
 
 
