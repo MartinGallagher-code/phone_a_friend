@@ -19,7 +19,8 @@ It writes, under ``docs/assets/``:
   page's own small player plays back as text;
 - ``demo-*.png``: a still of each recording, shown when it cannot play,
   and ``demo-*-tall.png``, the same with the terminals one above the
-  other, for phones;
+  other, for phones; and ``demo-chat-alice.png`` and ``demo-chat-bob.png``,
+  each terminal of the chat on its own, for the page's first screen;
 
 The pictures are PNG, not WebP, because some workplace web filters block
 WebP files while letting the page through (PAF-014). Each is an indexed
@@ -28,8 +29,10 @@ PNG of 256 colours: see ``indexed()``.
 (``logo.svg`` there is drawn by hand). It also writes what the client
 prints into the text: the screen at the top of ``README.md`` (between its
 ``<!-- screen -->`` markers), and in ``docs/index.html`` a session with the
-command line (``<!-- cli -->``) and the safety number in the drawing
-(``<!-- safety -->``), which is alice's and dave's, as in the recording.
+command line (``<!-- cli -->``), the safety number in the drawing
+(``<!-- safety -->``), which is alice's and dave's, as in the recording,
+and the chat's message files in the first screen's drawing of the shared
+directory (``<!-- drop -->``), as the chat's recording left them.
 
 So that a re-run gives the same pictures, the keys are made from fixed
 seeds and the client's clock is set to a fixed morning (the clients run
@@ -420,6 +423,10 @@ class Stage:
         if mark:
             self.marks[mark] = len(self.frames) - 1
 
+    def mark(self, name: str) -> None:
+        """Name the last frame kept, for the page to act on (the hero)."""
+        self.marks[name] = len(self.frames) - 1
+
     def type(self, term: Term, text: str, per_char_ms: int = 70) -> None:
         """Type ``text`` into ``term``'s input line, a frame a character."""
         for ch in text:
@@ -625,7 +632,13 @@ def readme_screen(clock: Clock) -> str:
 
 def demo_chat(clock: Clock) -> dict:
     """alice writes to bob: he sees her typing, then the message, and she
-    sees that he read it; then the same the other way."""
+    sees that he read it; then the same the other way.
+
+    The marks name the moments the page's first screen shows in its drawing
+    of the shared directory: each typing indicator, each message file
+    written, each read receipt. ``rec["drop"]`` is that directory's chat, as
+    the clients left it (see ``drop_html()``); main() takes it out before
+    the recording is written."""
     w = World(clock)
     clock.set("08:00")
     w.register("alice", "bob", "carol")
@@ -637,6 +650,8 @@ def demo_chat(clock: Clock) -> dict:
     w.read("bob", "alice")
     clock.set("09:12")
     w.beacon("carol", idle_for=300)
+    chat = w["alice"].dm_directory("bob")
+    before = sorted(os.listdir(chat))
     alice, bob = Term(w, "alice", 72, 18), Term(w, "bob", 72, 18)
     st = Stage(alice, bob)
     try:
@@ -652,34 +667,54 @@ def demo_chat(clock: Clock) -> dict:
         st.type(alice, "are you coming to book club ")
         st.wait(bob, ["alice is typing..."])
         st.record(bob, 40)
+        st.mark("type1")
         st.type(alice, "tonight?")
         st.t += 500
         bob.pause()
         st.press(alice, ENTER, ["are you coming to book club", "tonight?"], ["> are"])
         st.record(alice)
+        st.mark("send1")
         bob.resume()
         st.wait(bob, ["are you coming to book club", "tonight?"], ["alice is typing"])
         st.record(bob, 450)
         st.wait(alice, ["✓ read by bob"])
         st.record(alice, 900)
+        st.mark("read1")
         st.t += 1200
         st.type(bob, "yes, I'll bring snacks")
         st.wait(alice, ["bob is typing..."])
         st.record(alice, 40)
+        st.mark("type2")
         st.t += 500
         alice.pause()
         st.press(bob, ENTER, ["yes, I'll bring snacks"], ["> yes"])
         st.record(bob)
+        st.mark("send2")
         alice.resume()
         st.wait(alice, ["yes, I'll bring snacks"], ["bob is typing"])
         st.record(alice, 450)
         st.wait(bob, ["✓ read by alice"])
         st.record(bob, 900, mark="still")
+        st.mark("read2")
         st.t += 4000
+        files = sorted(f for f in os.listdir(chat) if f.endswith(".json"))
+        new = [f for f in files if f not in before]
+        if len(new) != 2:
+            raise SystemExit(f"site_shots: the chat wrote {new}, not two messages")
+        drop = {
+            "dir": os.path.basename(chat),
+            "files": [
+                (f, os.path.getsize(os.path.join(chat, f)),
+                 {new[0]: "send1", new[1]: "send2"}.get(f, ""))
+                for f in files
+            ],
+        }
     finally:
         st.close()
         w.remove()
-    return recording(st, "alice and bob chat")
+    rec = recording(st, "alice and bob chat")
+    rec["drop"] = drop
+    return rec
 
 
 def demo_invite(clock: Clock) -> dict:
@@ -853,6 +888,7 @@ def recording(st: Stage, title: str) -> dict:
         "panes": [t.user for t in st.terms],
         "length": st.t,
         "still": st.marks.get("still", len(st.frames) - 1),
+        "marks": {k: v for k, v in st.marks.items() if k != "still"},
         "frames": st.frames,
     }
 
@@ -1016,6 +1052,27 @@ def render(pages, out_dir: str) -> None:
         browser.close()
 
 
+def drop_html(drop: dict) -> str:
+    """The chat's directory as the page's first screen lists it: the real
+    (hidden) directory name, shortened, and each message file's time and
+    size. The names themselves hold the time to the nanosecond and a random
+    tag, which change from run to run, so they are not shown; the page says
+    what they are made of. ``data-show`` names the mark at which the file
+    appears while the recording plays."""
+    rows = [
+        f'\n<li class="dm"><span class="n">dm/{drop["dir"][:8]}…/</span>'
+        '<span class="m">their chat, name hidden</span></li>'
+    ]
+    for name, size, mark in drop["files"]:
+        when = time.strftime("%H:%M", time.gmtime(int(name.split("-")[0]) // 10**9))
+        show = f' data-show="{mark}"' if mark else ""
+        rows.append(
+            f'\n<li class="msg"{show}><span class="n">{when}</span>'
+            f'<span class="m">{size} bytes, sealed</span></li>'
+        )
+    return "".join(rows) + "\n"
+
+
 def fill(path: str, marker: str, body: str) -> None:
     """Put ``body`` between ``path``'s <!-- marker --> and <!-- /marker -->."""
     with open(path, encoding="utf-8") as fh:
@@ -1066,6 +1123,7 @@ def main(argv=None) -> None:
     if any(group not in shown for group in number.split()):
         raise SystemExit("site_shots: the recording shows another safety number")
 
+    drop = demos["chat"].pop("drop")
     for name, rec in demos.items():
         with open(os.path.join(args.out, f"demo-{name}.json"), "w") as fh:
             json.dump(rec, fh, ensure_ascii=False, separators=(",", ":"))
@@ -1075,12 +1133,16 @@ def main(argv=None) -> None:
         still = list(zip(rec["panes"], replay(rec, rec["still"])))
         pages.append((f"demo-{name}", still, False))
         pages.append((f"demo-{name}-tall", still, True))
+        if name == "chat":  # the first screen: each terminal on its own
+            pages += [(f"demo-chat-{user}", [pane], False) for user, pane in
+                      zip(rec["panes"], still)]
     print("drawing...")
     render(pages, args.out)
     if not args.only_pictures:
         fill(README, "screen", "\n```\n" + screen + "\n```\n")
         fill(PAGE, "cli", html.escape(cli, quote=False))
         fill(PAGE, "safety", safety_svg(number))
+        fill(PAGE, "drop", drop_html(drop))
         print("README.md's screen and docs/index.html's session redrawn")
 
 
