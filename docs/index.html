@@ -2,12 +2,14 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- SPDX-FileCopyrightText: 2026 Martin J. Gallagher -->
 <!--
-  The phone_a_friend website, served by GitHub Pages from docs/ (PAF-013).
-  One hand-written file: no build step, no framework, and nothing loaded
-  from any other site. The pictures in assets/ (but logo.svg), the command
-  line session and the safety number in the third drawing come from the
-  real client: tools/site_shots.py makes them, and fills in the blocks
-  marked "cli" and "safety" below. CLAUDE.md says when to run it.
+  The phone_a_friend website, served by GitHub Pages from docs/ (PAF-013,
+  redesigned by PAF-015). One hand-written file: no build step, no
+  framework, and nothing loaded from any other site; the fonts are in
+  assets/fonts/. The pictures and recordings in assets/ (but logo.svg), the
+  command line session, the safety number in the third drawing and the
+  chat's files in the first screen come from the real client:
+  tools/site_shots.py makes them, and fills in the blocks marked "cli",
+  "safety" and "drop" below. CLAUDE.md says when to run it.
 -->
 <html lang="en">
 <head>
@@ -15,157 +17,288 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>phone_a_friend: encrypted chat over a shared Linux directory</title>
 <meta name="description" content="Serverless, end-to-end-encrypted chat for people who share a Linux directory. A terminal program with no server: every client reads and writes files in the shared directory and does its own encryption.">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="dark light">
 <meta property="og:title" content="phone_a_friend">
 <meta property="og:description" content="Encrypted chat for people who share a Linux directory. No server.">
 <meta property="og:image" content="https://martingallagher-code.github.io/phone_a_friend/assets/demo-chat.png">
 <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/inter-display-800.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/inter-400.woff2" as="font" type="font/woff2" crossorigin>
 <script>
   // Before the page draws, so a chosen theme does not flash the other one.
+  // Dark is the default (PAF-015); light is chosen with the button.
   try {
     var saved = localStorage.getItem("paf-theme");
-    if (saved === "light" || saved === "dark") document.documentElement.dataset.theme = saved;
+    if (saved === "light") document.documentElement.dataset.theme = saved;
   } catch (e) {}
 </script>
 <style>
+/* PAF-015: direction A (the dead drop: graphite, the client's own cyan and
+   green, Inter Display) with B's parts (the specification table, figures
+   with numbered callouts, and its white and cobalt as the light theme).
+   The fonts are Latin subsets in assets/fonts/, under the OFL. */
+@font-face { font-family: "Inter"; src: url(assets/fonts/inter-400.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Inter"; src: url(assets/fonts/inter-600.woff2) format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Inter Display"; src: url(assets/fonts/inter-display-700.woff2) format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Inter Display"; src: url(assets/fonts/inter-display-800.woff2) format("woff2"); font-weight: 800; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url(assets/fonts/jetbrains-mono-400.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url(assets/fonts/jetbrains-mono-700.woff2) format("woff2"); font-weight: 700; font-display: swap; }
+
 :root {
-  --paper: #f7f6f2; --ink: #1d1f22; --muted: #565b61; --rule: #d8d4ca;
-  --soft: #eeece6; --code: #ebe9e2; --accent: #0c5a53; --accent-ink: #fff;
-  --accent-soft: #dcebe7; --warn: #8a3b12; --shadow: rgba(30, 26, 18, .12);
-  --serif: Charter, "Bitstream Charter", "Sitka Text", Cambria, "Iowan Old Style",
-    Georgia, "Noto Serif", "DejaVu Serif", serif;
-  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas,
-    "JetBrains Mono", "DejaVu Sans Mono", "Liberation Mono", monospace;
+  /* dark, the default: direction A */
+  --bg: #111418; --band: #161a1f; --panel: #0c0f12; --card: #181d23;
+  --ink: #eef1f4; --ink2: #c9d0d7; --muted: #9aa4af; --rule: #2a3038; --rule2: #3a424c;
+  --accent: #7fc4cc; --accent-ink: #0b1013; --accent-soft: #1a2a2e;
+  --seal: #9fcb8a; --seal-soft: #1c2a1d; --warn: #f0a77d; --warn-soft: #261c17;
+  --code: #1c2128; --shadow: rgba(0, 0, 0, .5);
+  --strip: transparent; --strip-ink: var(--ink); --strip-mute: var(--muted); --strip-rule: var(--rule);
+  --soft: var(--card);
+  --sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --display: "Inter Display", Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas,
+    "DejaVu Sans Mono", "Liberation Mono", monospace;
   /* the terminal's colours, the same in both themes (tools/site_shots.py) */
   --t-bg: #1c1f23; --t-fg: #d9d5cc; --t-bar: #2a2e33; --t-mut: #9aa0a6;
   --t-black: #1c1f23; --t-red: #e8877c; --t-green: #a3cf8a; --t-yellow: #e3bd6d;
   --t-blue: #93abdc; --t-magenta: #cfa3dc; --t-cyan: #80c4cc; --t-white: #d3cec4;
-  color-scheme: light;
-}
-:root[data-theme="dark"] {
-  --paper: #141619; --ink: #e8e5de; --muted: #a4a8ae; --rule: #2e3237;
-  --soft: #1b1e22; --code: #1f2327; --accent: #7cc6b7; --accent-ink: #0e1f1c;
-  --accent-soft: #1d2f2c; --warn: #f0a77d; --shadow: rgba(0, 0, 0, .45);
   color-scheme: dark;
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --paper: #141619; --ink: #e8e5de; --muted: #a4a8ae; --rule: #2e3237;
-    --soft: #1b1e22; --code: #1f2327; --accent: #7cc6b7; --accent-ink: #0e1f1c;
-    --accent-soft: #1d2f2c; --warn: #f0a77d; --shadow: rgba(0, 0, 0, .45);
-    color-scheme: dark;
-  }
+:root[data-theme="light"] {
+  /* light: direction B's white, ink and cobalt */
+  --bg: #ffffff; --band: #eef2ff; --panel: #f7f9ff; --card: #ffffff;
+  --ink: #0b0d12; --ink2: #262b35; --muted: #4f5664; --rule: #d7dce6; --rule2: #b9c1d0;
+  --accent: #1240e0; --accent-ink: #ffffff; --accent-soft: #e2e8ff;
+  --seal: #0b6b35; --seal-soft: #e3f3e8; --warn: #a3400f; --warn-soft: #fff2ea;
+  --code: #f0f3fa; --shadow: rgba(16, 26, 60, .16);
+  --strip: #1240e0; --strip-ink: #ffffff; --strip-mute: #dfe6ff; --strip-rule: #1240e0;
+  --soft: #eef2ff;
+  color-scheme: light;
 }
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scroll-padding-top: 16px; }
 body {
-  margin: 0; background: var(--paper); color: var(--ink);
-  font: 18px/1.6 var(--serif); text-rendering: optimizeLegibility;
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 17px/1.6 var(--sans); font-feature-settings: "cv11", "ss01";
+  overflow-x: clip;
 }
 img, svg { max-width: 100%; height: auto; }
-a { color: var(--accent); text-underline-offset: .18em; text-decoration-thickness: 1px; }
+a { color: var(--accent); text-underline-offset: .2em; text-decoration-thickness: 1px; }
 a:hover { text-decoration-thickness: 2px; }
-:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
-h1, h2, h3 { line-height: 1.2; font-weight: 700; letter-spacing: -.005em; }
-h1 { font-size: clamp(2rem, 1.2rem + 3.2vw, 3.15rem); margin: 0 0 .5em; max-width: 17em; }
-h2 { font-size: clamp(1.55rem, 1.2rem + 1.2vw, 2rem); margin: 0 0 .7em; }
-h3 { font-size: 1.2rem; margin: 2em 0 .6em; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+h1, h2 { font-family: var(--display); color: var(--ink); }
+h1 {
+  font-size: clamp(2.6rem, 1.1rem + 5vw, 4.9rem); font-weight: 800; line-height: .98;
+  letter-spacing: -.04em; margin: 0; text-wrap: balance;
+}
+h2 {
+  font-size: clamp(1.9rem, 1.25rem + 1.9vw, 2.8rem); font-weight: 700; line-height: 1.05;
+  letter-spacing: -.03em; margin: 0 0 .55em; text-wrap: balance;
+}
+h3 { font-size: 1.15rem; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; margin: 2em 0 .6em; }
 p { margin: 0 0 1em; }
-code, kbd, pre, .mono { font-family: var(--mono); font-size: .84em; }
-code { background: var(--code); padding: .1em .32em; border-radius: 4px; }
+strong, b, dt, th, summary { font-weight: 600; }
+code, kbd, pre, .mono { font-family: var(--mono); font-size: .84em; font-variant-ligatures: none; }
+code { background: var(--code); padding: .1em .34em; border-radius: 5px; }
 kbd {
-  border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4px;
-  padding: .05em .35em; background: var(--paper); white-space: nowrap;
+  border: 1px solid var(--rule2); border-bottom-width: 2px; border-radius: 5px;
+  padding: .05em .38em; background: var(--card); white-space: nowrap;
 }
 pre {
-  background: var(--code); border: 1px solid var(--rule); border-radius: 6px;
-  padding: 14px 16px; margin: 0 0 1.2em; overflow-x: auto; line-height: 1.5;
+  background: var(--code); border: 1px solid var(--rule); border-radius: 10px;
+  padding: 14px 16px; margin: 0 0 1.2em; overflow-x: auto; line-height: 1.55;
 }
 pre code { background: none; padding: 0; font-size: inherit; }
 ul, ol { padding-left: 1.3em; margin: 0 0 1em; }
 li { margin: .3em 0; }
-.skip { position: absolute; left: -999px; top: 8px; background: var(--paper); padding: 6px 10px; }
-.skip:focus { left: 8px; z-index: 9; }
+.skip { position: absolute; left: -999px; top: 8px; background: var(--bg); color: var(--ink); padding: 6px 10px; z-index: 9; }
+.skip:focus { left: 8px; }
 
-.wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
-.prose { max-width: 40rem; }
+.wrap { max-width: 1200px; margin: 0 auto; padding: 0 32px; }
+.prose { max-width: 41rem; }
 .muted { color: var(--muted); }
 .small { font-size: .88rem; }
 
-/* header */
-.top { border-bottom: 1px solid var(--rule); }
-.top .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; padding-top: 14px; padding-bottom: 14px; }
-.brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; margin-right: auto; }
-.brand svg { width: 34px; height: 34px; color: var(--accent); flex: none; }
-.wordmark { font: 600 1.15rem/1 var(--mono); letter-spacing: -.01em; }
-.wordmark i { font-style: normal; color: var(--muted); }
-.top nav ul { display: flex; flex-wrap: wrap; gap: 4px 20px; list-style: none; margin: 0; padding: 0; font-size: .95rem; }
+/* header: a quiet bar on dark, B's cobalt strip on light */
+.top { background: var(--strip); color: var(--strip-ink); border-bottom: 1px solid var(--strip-rule); }
+.top .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; min-height: 68px; padding-top: 10px; padding-bottom: 10px; }
+.brand { display: inline-flex; align-items: center; gap: 11px; color: var(--strip-ink); text-decoration: none; margin-right: auto; }
+.brand svg { width: 32px; height: 32px; color: var(--accent); flex: none; }
+:root[data-theme="light"] .brand svg { color: #ffffff; }
+.wordmark { font: 700 1.05rem/1 var(--mono); letter-spacing: -.02em; }
+.wordmark i { font-style: normal; color: var(--strip-mute); }
+.top nav ul { display: flex; flex-wrap: wrap; gap: 4px 22px; list-style: none; margin: 0; padding: 0; font-size: .94rem; }
 .top nav li { margin: 0; }
-.top nav a { color: var(--ink); text-decoration: none; }
-.top nav a:hover { color: var(--accent); text-decoration: underline; }
+.top nav a { color: var(--strip-mute); text-decoration: none; }
+.top nav a:hover { color: var(--strip-ink); text-decoration: underline; }
 .theme {
-  font: inherit; font-size: .9rem; color: var(--ink); background: none; cursor: pointer;
-  border: 1px solid var(--rule); border-radius: 6px; padding: 5px 10px;
-  display: inline-flex; align-items: center; gap: 7px;
+  font: 600 .85rem/1 var(--sans); color: var(--strip-ink); background: none; cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--strip-ink) 35%, transparent); border-radius: 8px;
+  padding: 8px 11px; display: inline-flex; align-items: center; gap: 7px;
 }
 .theme[hidden] { display: none; }
-.theme svg { width: 16px; height: 16px; }
-.theme:hover { border-color: var(--muted); }
+.theme svg { width: 15px; height: 15px; }
+.theme:hover { border-color: var(--strip-ink); }
+.top :focus-visible { outline-color: var(--strip-ink); }
 
-/* intro */
-.intro { padding-top: 64px; padding-bottom: 36px; }
-.lede { font-size: 1.2rem; max-width: 36em; }
-.get { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin: 28px 0 12px; }
+/* the first screen */
+.hero { padding: 60px 0 0; }
+.hero-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px 64px; align-items: center; }
+.lede { font-size: 1.16rem; line-height: 1.55; color: var(--ink2); margin: 0 0 24px; max-width: 34em; }
+.get { display: flex; flex-wrap: wrap; gap: 12px; align-items: stretch; }
 .button {
-  display: inline-flex; align-items: center; gap: 9px; background: var(--accent);
-  color: var(--accent-ink); text-decoration: none; font-weight: 700;
-  padding: 11px 18px; border-radius: 7px; border: 1px solid var(--accent);
+  display: inline-flex; align-items: center; gap: 10px; background: var(--accent);
+  color: var(--accent-ink); text-decoration: none; font-weight: 600; font-size: 1rem;
+  padding: 0 20px; min-height: 50px; border-radius: 10px;
 }
 .button:hover { text-decoration: none; filter: brightness(1.08); }
 .button svg { width: 18px; height: 18px; }
-.facts { display: flex; flex-wrap: wrap; gap: 4px 22px; list-style: none; padding: 0; margin: 18px 0 0; font-size: .9rem; color: var(--muted); }
-.facts li { margin: 0; }
+.get .cmd { min-width: 0; }
+.get .cmd pre { margin: 0; height: 100%; display: flex; align-items: center; padding: 0 74px 0 16px; min-height: 50px; background: var(--card); border-color: var(--rule2); font-size: .9rem; }
+.get .cmd .copy { top: 50%; transform: translateY(-50%); }
+.after-get { margin: 14px 0 0; color: var(--muted); font-size: .9rem; max-width: 36em; }
+.after-get code { font-size: .82em; }
+
+.demo.drop-demo { max-width: 1400px; margin: 52px auto 0; padding: 0 32px; }
+.dropgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(270px, 320px) minmax(0, 1fr); gap: 20px; align-items: center; }
+.dropgrid .stage { border-radius: 10px; box-shadow: 0 24px 50px var(--shadow); }
+.drop {
+  background: var(--panel); border: 1px solid var(--rule); border-radius: 12px;
+  padding: 16px 16px 14px; font: 12.5px/1.5 var(--mono); color: var(--muted);
+}
+.drop-h { margin: 0 0 10px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.drop-h b { color: var(--ink); font-size: 14px; }
+.files { list-style: none; margin: 0; padding: 0; }
+.files li {
+  margin: 0 -8px; padding: 3px 8px; border-radius: 6px; display: flex; flex-wrap: wrap;
+  justify-content: space-between; gap: 0 12px;
+  transition: background-color .5s, color .5s, opacity .35s, transform .35s;
+}
+.files .n { color: var(--ink2); overflow-wrap: anywhere; }
+.files .m { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.files .dm { margin-top: 6px; padding-top: 8px; border-top: 1px dashed var(--rule2); border-radius: 0; }
+.files .msg { padding-left: 22px; }
+.files .msg .n { color: var(--seal); }
+.files .msg .n::before {
+  content: ""; display: inline-block; width: 9px; height: 11px; margin-right: 8px; vertical-align: -1px;
+  background: var(--seal); clip-path: path("M1.5 5V3.6a3 3 0 0 1 6 0V5H9v6H0V5ZM3 5h3V3.6a1.5 1.5 0 0 0-3 0Z");
+}
+.files .msg .m { font-size: 12px; }
+.files .ping { display: none; font: 600 11px/18px var(--mono); color: var(--accent-ink); background: var(--accent); border-radius: 4px; padding: 0 7px; }
+.files .flash { background: var(--accent-soft); }
+.files .flash .ping { display: inline-block; }
+.files .flash .m { display: none; }
+.drop.live [data-show]:not(.in) { opacity: 0; transform: translateY(-5px); }
+.files .fresh { background: var(--seal-soft); }
+.drop-f { margin: 12px 0 0; padding-top: 10px; border-top: 1px dashed var(--rule2); font-size: 11.5px; line-height: 1.55; }
+.drop-f code { background: none; padding: 0; font-size: inherit; color: var(--ink2); }
+
+.steps { list-style: none; margin: 30px 0 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(270px, 320px) minmax(0, 1fr); gap: 20px; }
+.steps li { margin: 0; padding-top: 14px; border-top: 2px solid var(--accent); color: var(--muted); font-size: .95rem; line-height: 1.5; }
+.steps li:nth-child(2) { border-color: var(--seal); }
+.steps b { display: block; color: var(--ink); font-size: 1rem; margin-bottom: 2px; }
+.drop-demo > figcaption { margin: 22px 0 0; font-size: .88rem; color: var(--muted); max-width: 56rem; }
+.facts {
+  display: flex; flex-wrap: wrap; gap: 8px 28px; list-style: none; padding: 26px 0 0; margin: 40px 0 0;
+  border-top: 1px solid var(--rule); font-size: .9rem; color: var(--muted);
+}
+.facts li { margin: 0; display: inline-flex; align-items: center; gap: 8px; }
+.facts li::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 
 /* copyable commands */
 .cmd { position: relative; }
 .cmd pre, pre.session { white-space: pre-wrap; overflow-wrap: anywhere; }
-.cmd pre { padding-right: 76px; }
+.cmd pre { padding-right: 84px; }
 .copy {
-  position: absolute; top: 8px; right: 8px; font: 600 .78rem/1 var(--serif);
-  color: var(--ink); background: var(--paper); border: 1px solid var(--rule);
-  border-radius: 5px; padding: 6px 9px; cursor: pointer;
+  position: absolute; top: 9px; right: 9px; font: 600 .78rem/1 var(--sans);
+  color: var(--ink); background: var(--bg); border: 1px solid var(--rule2);
+  border-radius: 7px; padding: 7px 10px; cursor: pointer;
 }
 .copy:hover { border-color: var(--muted); }
-.get .cmd pre { margin: 0; padding-top: 10px; padding-bottom: 10px; }
 
 /* sections */
-section { padding: 64px 0; border-top: 1px solid var(--rule); }
-.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 32px 56px; align-items: start; }
+section { padding: 88px 0; border-top: 1px solid var(--rule); }
+section.band { background: var(--band); }
+section.ref { padding: 72px 0; }
+section.ref h2 { font-size: clamp(1.6rem, 1.2rem + 1.2vw, 2.1rem); }
+.intro { font-size: 1.08rem; color: var(--ink2); max-width: 41rem; margin-bottom: 36px; }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 36px 64px; align-items: start; }
 .split > * { min-width: 0; }
-@media (max-width: 900px) { .split { grid-template-columns: minmax(0, 1fr); } }
 
-.features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 56px; margin: 0; }
-.features div { padding: 14px 0; border-bottom: 1px solid var(--rule); }
-.features dt { font-weight: 700; margin-bottom: .2em; }
-.features dd { margin: 0; color: var(--ink); }
-@media (max-width: 760px) { .features { grid-template-columns: minmax(0, 1fr); } }
+/* what it does, beside B's specification */
+.feat-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); gap: 40px 64px; align-items: start; }
+.features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 40px; margin: 0; }
+.features div { padding: 16px 0; border-top: 1px solid var(--rule); }
+.features dt { margin-bottom: .25em; font-size: 1.02rem; }
+.features dd { margin: 0; color: var(--ink2); font-size: .95rem; }
+.spec-box { background: var(--card); border: 1px solid var(--rule); border-radius: 14px; padding: 22px 24px 12px; position: sticky; top: 24px; }
+table.spec { font-size: .92rem; }
+.spec caption {
+  text-align: left; font: 700 .78rem/1 var(--mono); letter-spacing: .08em; text-transform: uppercase;
+  color: var(--accent); padding-bottom: 12px; border-bottom: 2px solid var(--ink);
+}
+.spec th, .spec td { padding: 10px 0; }
+.spec th { font-weight: 400; color: var(--muted); width: 40%; padding-right: 14px; }
+.spec td { font-weight: 600; }
+.spec td small { display: block; font-weight: 400; color: var(--muted); font-size: .85rem; line-height: 1.4; margin-top: 2px; }
+.spec tr:last-child th, .spec tr:last-child td { border-bottom: 0; }
 
 /* figures */
 figure { margin: 0 0 1.5em; }
-figcaption { font-size: .92rem; color: var(--muted); margin-top: 10px; max-width: 46rem; }
+figcaption { font-size: .92rem; color: var(--muted); margin-top: 12px; max-width: 46rem; }
+.fig { font: 700 .8rem/1 var(--mono); letter-spacing: .04em; color: var(--accent); margin-right: .6em; white-space: nowrap; }
 .drawing { color: var(--ink); max-width: 520px; }
-.drawing svg { display: block; width: 100%; font-family: var(--serif); }
+.drawing svg { display: block; width: 100%; font-family: var(--sans); }
 .drawing .d-mono { font-family: var(--mono); }
 .d-muted { fill: var(--muted); } .d-acc { fill: var(--accent); }
 .d-acc-s { stroke: var(--accent); } .d-muted-s { stroke: var(--muted); }
 .d-soft { fill: var(--soft); } .d-accsoft { fill: var(--accent-soft); }
-.d-rule { stroke: var(--rule); } .d-accc { color: var(--accent); }
+.d-rule { stroke: var(--rule2); } .d-accc { color: var(--accent); }
+
+/* the screenshots: Figure 1 with numbered callouts, then the gallery */
+.fig1 { margin: 36px 0 0; }
+.figgrid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 32px 48px; align-items: start; }
+.shot { position: relative; background: var(--band); border-radius: 14px; padding: 28px 28px 28px 40px; }
+section.band .shot { background: var(--bg); }
+.shot a { display: block; border-radius: 10px; }
+.shot img { display: block; width: 100%; border-radius: 10px; box-shadow: 0 18px 40px var(--shadow); }
+.dot, .notes li::before {
+  width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--accent-ink);
+  font: 700 13px/26px var(--mono); text-align: center;
+}
+.dot { position: absolute; left: 8px; top: calc(28px + (100% - 56px) * var(--y) - 13px); box-shadow: 0 0 0 3px var(--band); }
+ol.notes { list-style: none; margin: 0; padding: 0; counter-reset: n; }
+ol.notes li { counter-increment: n; display: grid; grid-template-columns: 38px minmax(0, 1fr); padding: 14px 0; margin: 0; border-top: 1px solid var(--rule); }
+ol.notes li:first-child { border-top: 0; padding-top: 4px; }
+ol.notes li::before { content: counter(n); }
+ol.notes b { display: block; }
+ol.notes span { color: var(--ink2); font-size: .94rem; }
+.gallery { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px 28px; margin-top: 56px; }
+.gallery figure { margin: 0; }
+.gallery a { display: block; border-radius: 10px; }
+.gallery img { display: block; width: 100%; border-radius: 10px; box-shadow: 0 10px 28px var(--shadow); transition: transform .2s; }
+.gallery a:hover img { transform: translateY(-3px); }
+
+dialog.viewer {
+  border: 0; padding: 0; background: transparent; color: #eee; max-width: 96vw;
+  max-height: 96vh; width: 1400px; overflow: visible;
+}
+dialog.viewer::backdrop { background: rgba(8, 10, 12, .9); }
+.viewer figure { margin: 0; display: flex; flex-direction: column; align-items: center; }
+.viewer img { max-width: 100%; max-height: 80vh; width: auto; height: auto; border-radius: 10px; }
+.viewer figcaption { color: #e6e3dc; font-size: 1rem; text-align: center; max-width: 52rem; }
+.viewer figcaption .fig { color: #7fc4cc; }
+.viewer figcaption code { background: #262b31; }
+.viewer .nav { display: flex; gap: 10px; justify-content: center; margin-top: 12px; }
+.viewer button {
+  font: 600 .95rem/1 var(--sans); background: #22272d; color: #f1eee8;
+  border: 1px solid #4a525b; border-radius: 8px; padding: 10px 15px; cursor: pointer;
+}
 
 /* the demos */
 .demo { margin-top: 8px; }
 .stage { position: relative; }
-.stage img { display: block; width: 100%; height: auto; }
+.stage img { display: block; width: 100%; height: auto; border-radius: 10px; }
 .player {
   position: absolute; inset: 0; display: flex; align-items: center;
   justify-content: center; overflow: hidden;
@@ -173,13 +306,13 @@ figcaption { font-size: .92rem; color: var(--muted); margin-top: 10px; max-width
 .player .panes { display: flex; gap: 22px; transform-origin: center; flex: none; }
 .playing .stage img, .paused .stage img { visibility: hidden; }
 .demo:not(.playing):not(.paused) .player { display: none; }
-@media (max-width: 699px) { .player .panes { flex-direction: column; gap: 14px; } }
-.demo-controls { display: flex; flex-wrap: wrap; gap: 8px 10px; margin-top: 10px; align-items: center; }
+.demo-controls { display: flex; flex-wrap: wrap; gap: 8px 10px; margin-top: 14px; align-items: center; }
 .demo-controls button {
-  font: 600 .85rem/1 var(--serif); color: var(--ink); background: var(--paper);
-  border: 1px solid var(--rule); border-radius: 6px; padding: 7px 12px; cursor: pointer;
+  font: 600 .85rem/1 var(--sans); color: var(--ink); background: var(--card);
+  border: 1px solid var(--rule2); border-radius: 8px; padding: 8px 13px; cursor: pointer;
 }
 .demo-controls button:hover { border-color: var(--muted); }
+.wide-demo { margin-top: 40px; }
 
 /* a terminal, as tools/site_shots.py draws one */
 .win { background: var(--t-bg); border-radius: 9px; overflow: hidden; border: 1px solid #3a3f45; }
@@ -200,74 +333,87 @@ figcaption { font-size: .92rem; color: var(--muted); margin-top: 10px; max-width
 .f-white { color: var(--t-white); } .k-white { background: var(--t-white); }
 .f-bg { color: var(--t-bg); } .k-fg { background: var(--t-fg); }
 
-/* screenshots */
-.gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px 32px; margin-top: 28px; }
-.gallery figure { margin: 0; }
-.gallery .wide { grid-column: 1 / -1; }
-.gallery .wide a, .gallery .wide figcaption { max-width: 900px; }
-.gallery a { display: block; border-radius: 10px; }
-.gallery img { display: block; width: 100%; border-radius: 10px; box-shadow: 0 1px 2px var(--shadow), 0 10px 28px var(--shadow); }
-@media (max-width: 700px) { .gallery { grid-template-columns: minmax(0, 1fr); } }
-
-dialog.viewer {
-  border: 0; padding: 0; background: transparent; color: #eee; max-width: 96vw;
-  max-height: 96vh; width: 1400px; overflow: visible;
-}
-dialog.viewer::backdrop { background: rgba(12, 13, 15, .86); }
-.viewer figure { margin: 0; display: flex; flex-direction: column; align-items: center; }
-.viewer img { max-width: 100%; max-height: 80vh; width: auto; height: auto; border-radius: 10px; }
-.viewer figcaption { color: #e6e3dc; font-size: 1rem; text-align: center; max-width: 52rem; }
-.viewer .nav { display: flex; gap: 10px; justify-content: center; margin-top: 12px; }
-.viewer button {
-  font: 600 .95rem/1 var(--serif); background: #2a2e33; color: #f1eee8;
-  border: 1px solid #50565d; border-radius: 6px; padding: 9px 14px; cursor: pointer;
-}
+/* what the directory sees */
+.sees { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin: 8px 0 48px; }
+.panel { border: 1px solid var(--rule); border-radius: 14px; background: var(--card); padding: 22px 24px 20px; min-width: 0; }
+.panel h3 { margin: 0 0 2px; }
+.panel .who { color: var(--muted); font-size: .9rem; margin: 0 0 16px; }
+.panel pre { margin: 0; background: var(--panel); border-color: var(--rule); font-size: .8rem; line-height: 1.75; color: var(--ink2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.panel pre .k { color: var(--muted); }
+.panel pre .s { color: var(--seal); }
+.panel.safe { border-color: color-mix(in srgb, var(--seal) 45%, var(--rule)); }
 
 /* tables */
 .table { overflow-x: auto; margin: 0 0 1.4em; }
 table { border-collapse: collapse; width: 100%; font-size: .95rem; }
-th, td { text-align: left; vertical-align: top; padding: 9px 14px 9px 0; border-bottom: 1px solid var(--rule); }
-th { font-weight: 700; }
+th, td { text-align: left; vertical-align: top; padding: 10px 16px 10px 0; border-bottom: 1px solid var(--rule); }
+thead th { color: var(--muted); font-weight: 600; font-size: .85rem; border-bottom: 2px solid var(--ink); }
 td:first-child { white-space: nowrap; }
-@media (max-width: 480px) { td:first-child { white-space: normal; } }
+.spec td:first-child { white-space: normal; }
 
 .note {
-  border-left: 4px solid var(--warn); background: var(--soft);
-  padding: 18px 22px; border-radius: 0 6px 6px 0; margin: 24px 0;
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--rule)); border-left: 4px solid var(--warn);
+  background: var(--warn-soft); padding: 22px 26px; border-radius: 0 12px 12px 0; margin: 36px 0 0;
 }
-.note h3 { margin-top: 0; }
+.note h3 { margin-top: 0; color: var(--warn); }
+.note h3 ~ h3 { margin-top: 1.6em; }
 .note h3 + p { margin-top: -.3em; }
 .note li { margin: .55em 0; }
 
 .layout { font-size: .8rem; }
 .news { list-style: none; padding: 0; margin: 0 0 1em; }
 .news li { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 0 20px; padding: 12px 0; border-bottom: 1px solid var(--rule); margin: 0; }
-.news .v { font: 600 .9rem/1.8 var(--mono); }
-.news .d { display: block; color: var(--muted); font: .8rem/1.3 var(--mono); }
-@media (max-width: 560px) { .news li { grid-template-columns: minmax(0, 1fr); } }
+.news .v { font: 700 .9rem/1.8 var(--mono); color: var(--accent); }
+.news .d { display: block; color: var(--muted); font: .78rem/1.3 var(--mono); }
 
-details { border-bottom: 1px solid var(--rule); padding: 12px 0; }
+details { border-bottom: 1px solid var(--rule); padding: 14px 0; }
 details:first-of-type { border-top: 1px solid var(--rule); }
-summary { cursor: pointer; font-weight: 700; }
-details p { margin: .7em 0 .3em; }
+summary { cursor: pointer; }
+summary:hover { color: var(--accent); }
+details p { margin: .7em 0 .3em; color: var(--ink2); }
 
-footer { border-top: 1px solid var(--rule); padding: 36px 0 56px; color: var(--muted); font-size: .92rem; }
-footer ul { display: flex; flex-wrap: wrap; gap: 4px 20px; list-style: none; padding: 0; margin: 10px 0 0; }
+footer { border-top: 1px solid var(--rule); padding: 44px 0 64px; color: var(--muted); font-size: .92rem; background: var(--band); }
+footer ul { display: flex; flex-wrap: wrap; gap: 4px 22px; list-style: none; padding: 0; margin: 12px 0 0; }
 footer li { margin: 0; }
 
+@media (max-width: 1080px) {
+  .feat-grid { grid-template-columns: minmax(0, 1fr); }
+  .spec-box { position: static; }
+  .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 900px) {
   .top .wrap { gap: 8px 16px; }
   .top nav { order: 2; flex-basis: 100%; }
-  .top nav ul { gap: 2px 16px; font-size: .9rem; }
+  .top nav ul { gap: 2px 18px; font-size: .9rem; }
+  .hero { padding-top: 44px; }
+  .hero-top, .split, .figgrid { grid-template-columns: minmax(0, 1fr); }
+  .dropgrid, .steps { grid-template-columns: minmax(0, 1fr); }
+  .dropgrid { gap: 14px; }
+  .steps { gap: 18px; margin-top: 26px; }
+  .sees { grid-template-columns: minmax(0, 1fr); }
+  section { padding: 64px 0; }
+}
+@media (max-width: 760px) {
+  .features { grid-template-columns: minmax(0, 1fr); }
+  .gallery { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 600px) {
-  body { font-size: 17px; }
-  .wrap { padding: 0 18px; }
-  .intro { padding-top: 40px; }
-  section { padding: 48px 0; }
+  body { font-size: 16.5px; }
+  .wrap, .demo.drop-demo { padding: 0 18px; }
+  section { padding: 52px 0; }
+  .news li { grid-template-columns: minmax(0, 1fr); }
+  .shot { padding: 18px 14px 18px 34px; }
+  .dot { left: 4px; top: calc(18px + (100% - 36px) * var(--y) - 13px); width: 24px; height: 24px; line-height: 24px; font-size: 12px; }
+  .get .cmd { flex: 1 1 100%; }
+  .get .button { flex: 1 1 100%; justify-content: center; }
+}
+@media (max-width: 480px) { td:first-child { white-space: normal; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
 }
 @media print {
   .theme, .demo-controls, .copy { display: none; }
+  .spec-box { position: static; }
 }
 </style>
 </head>
@@ -288,104 +434,158 @@ footer li { margin: 0; }
       <ul>
         <li><a href="#how">How it works</a></li>
         <li><a href="#security">Security</a></li>
+        <li><a href="#fips">FIPS</a></li>
         <li><a href="#install">Install</a></li>
         <li><a href="#commands">Commands</a></li>
-        <li><a href="#questions">Questions</a></li>
         <li><a href="https://phone-a-friend.readthedocs.io/">Manual</a></li>
         <li><a href="https://github.com/MartinGallagher-code/phone_a_friend">Source</a></li>
       </ul>
     </nav>
     <button class="theme" type="button" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16Z" fill="currentColor"/></svg>
-      <span>Dark</span>
+      <span>Light</span>
     </button>
   </div>
 </header>
 
 <main id="main">
-  <div class="wrap intro">
-    <h1>Encrypted chat for people who share a Linux directory</h1>
-    <p class="lede">phone_a_friend is a chat program for the terminal, and there is no
-      server. Everyone's client reads and writes files in a directory you
-      already share (a group folder on one machine, an NFS mount, sshfs) and
-      does all of its own encryption. If you can all write to the same folder,
-      you can talk.</p>
-    <div class="get">
-      <a class="button" href="https://github.com/MartinGallagher-code/phone_a_friend/releases/latest/download/paf.pyz">
-        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>
-        Download paf.pyz
-      </a>
-      <div class="cmd"><pre><code>pip install phoneafriend</code></pre></div>
-    </div>
-    <p class="small muted">paf.pyz is the whole program in one file: run it with
-      <code>python3 paf.pyz</code>. It needs Python 3.9 or newer and the
-      system's <code>python3-cryptography</code>. <a href="#install">More ways to install</a>.</p>
-    <ul class="facts">
-      <li>Free software, GPL-3.0-or-later</li>
-      <li>Python 3.9 or newer, on Linux</li>
-      <li>One dependency: cryptography</li>
-      <li>100% test coverage, enforced in CI</li>
-    </ul>
-  </div>
-
-  <div class="wrap">
-    <figure class="demo" data-src="assets/demo-chat.json">
-      <div class="stage">
-        <picture>
-          <source media="(max-width: 699px)" srcset="assets/demo-chat-tall.png" width="621" height="761">
-          <img src="assets/demo-chat.png" width="1261" height="375" fetchpriority="high"
-            alt="Two terminals side by side, alice's and bob's, each running paf with their chat open. alice asked: are you coming to book club tonight? bob answered: yes, I'll bring snacks. Under the last message alice's screen says read by bob, and bob's says read by alice.">
-        </picture>
+  <div class="hero">
+    <div class="wrap hero-top">
+      <h1>Encrypted chat with no server.</h1>
+      <div>
+        <p class="lede">A chat program for the terminal, for people who share a
+          Linux directory. Every message is a sealed file in a folder you already
+          share: on one machine, over NFS, over sshfs. There is nothing to run,
+          and nothing in the middle that can read it.</p>
+        <div class="get">
+          <a class="button" href="https://github.com/MartinGallagher-code/phone_a_friend/releases/latest/download/paf.pyz">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>
+            Download paf.pyz
+          </a>
+          <div class="cmd"><pre><code>pip install phoneafriend</code></pre></div>
+        </div>
+        <p class="after-get">paf.pyz is the whole program in one file, for Python
+          3.9 or newer with the system's <code>python3-cryptography</code>.
+          <a href="#install">More ways to install</a>.</p>
       </div>
-      <figcaption>Two real paf clients sharing one directory. alice starts typing
-        and bob's screen says so; her message arrives, and once bob has seen it,
-        alice's screen says <q>✓ read by bob</q>. Then the same the other way.</figcaption>
+    </div>
+
+    <figure class="demo drop-demo" data-src="assets/demo-chat.json">
+      <div class="dropgrid">
+        <div class="stage" data-pane="0">
+          <img src="assets/demo-chat-alice.png" width="621" height="375" fetchpriority="high"
+            alt="alice's terminal, running paf with her chat with bob open. She asked: are you coming to book club tonight? Under it: read by bob. Then bob's answer: yes, I'll bring snacks.">
+        </div>
+        <div class="drop">
+          <p class="drop-h"><b>/srv/paf</b><span>the shared directory</span></p>
+          <ul class="files">
+            <li><span class="n">users/alice/identity.json</span><span class="m">public key</span></li>
+            <li><span class="n">users/bob/identity.json</span><span class="m">public key</span></li>
+            <li data-flash="type1:typing read2:read"><span class="n">beacons/alice.….json</span><span class="m">presence, sealed</span><span class="ping" aria-hidden="true"></span></li>
+            <li data-flash="read1:read type2:typing"><span class="n">beacons/bob.….json</span><span class="m">presence, sealed</span><span class="ping" aria-hidden="true"></span></li><!-- drop -->
+<li class="dm"><span class="n">dm/2da9b812…/</span><span class="m">their chat, name hidden</span></li>
+<li class="msg"><span class="n">08:52</span><span class="m">160 bytes, sealed</span></li>
+<li class="msg"><span class="n">08:55</span><span class="m">164 bytes, sealed</span></li>
+<li class="msg" data-show="send1"><span class="n">09:12</span><span class="m">180 bytes, sealed</span></li>
+<li class="msg" data-show="send2"><span class="n">09:12</span><span class="m">160 bytes, sealed</span></li>
+<!-- /drop --></ul>
+          <p class="drop-f">A message is one file, named by when it was sent and a
+            random tag, holding <code>{"v": 2, "blob": "…"}</code>:
+            AES-256-GCM that only alice's and bob's keys open.</p>
+        </div>
+        <div class="stage" data-pane="1">
+          <img src="assets/demo-chat-bob.png" width="621" height="375" fetchpriority="high"
+            alt="bob's terminal, running paf with his chat with alice open: her question, his answer, yes, I'll bring snacks, and under it: read by alice.">
+        </div>
+      </div>
+      <ol class="steps">
+        <li><b>alice sends</b>Her client seals the message with the key only she
+          and bob share, and writes it to the directory as a file.</li>
+        <li><b>The file sits in the share</b>Anyone who can list the directory
+          can see it. Only alice and bob can open it.</li>
+        <li><b>bob reads</b>His client finds the file and opens it, and his read
+          receipt, in his own sealed file, tells alice.</li>
+      </ol>
+      <figcaption>Two real paf clients sharing one directory, recorded by
+        <code>tools/site_shots.py</code>. alice starts typing and bob's screen
+        says so; her message arrives, and once bob has seen it, alice's screen
+        says <q>✓ read by bob</q>. Then the same the other way. Between them, the
+        chat's files as the clients left them: the directory's name and the file
+        sizes are the recording's own.</figcaption>
     </figure>
+
+    <div class="wrap">
+      <ul class="facts">
+        <li>Free software, GPL-3.0-or-later</li>
+        <li>Python 3.9 or newer, on Linux</li>
+        <li>One dependency: cryptography</li>
+        <li>FIPS-approved algorithms only</li>
+        <li>100% test coverage, enforced in CI</li>
+      </ul>
+    </div>
   </div>
 
-  <section id="features" aria-labelledby="features-h">
+  <section id="features" class="band" aria-labelledby="features-h">
     <div class="wrap">
       <h2 id="features-h">What it does</h2>
-      <dl class="features">
-        <div><dt>Chats and groups</dt>
-          <dd>Direct messages and named groups, with unread counts beside each.
-            Type in any language: accents, CJK and emoji go in as typed.</dd></div>
-        <div><dt>Invites carry the keys</dt>
-          <dd>You can write to someone once one of you has invited the other and
-            the invite was accepted. The invite and its answer exchange your
-            public keys.</dd></div>
-        <div><dt>Safety numbers</dt>
-          <dd><code>/verify bob</code> shows 60 digits that are the same on both
-            screens. Compare them, and bob gets a <span class="mono">✓</span>. If
-            his key ever changes, paf keeps the old one and marks him
-            <span class="mono">!</span>.</dd></div>
-        <div><dt>Presence, typing and read receipts</dt>
-          <dd><span class="mono">•</span> active, <span class="mono">◦</span> idle,
-            <q>bob is typing...</q> and <q>✓ read by bob</q>. On unless you turn
-            it off with <code>/presence off</code>.</dd></div>
-        <div><dt>Search</dt>
-          <dd><code>/search</code> or <kbd>Ctrl-F</kbd> looks through every chat
-            and group you can read. It decrypts in memory and writes no index
-            anywhere.</dd></div>
-        <div><dt>Groups that can be renamed or deleted</dt>
-          <dd>Any member can invite or remove others. The group's owner can
-            rename it, or delete it: it stays readable for three days. Group
-            names are encrypted.</dd></div>
-        <div><dt>Keys, mouse or slash commands</dt>
-          <dd>Click, double-click, right-click for a menu, scroll with the
-            wheel. Every action is also a slash command, for terminals that keep
-            <kbd>Ctrl</kbd> keys for themselves.</dd></div>
-        <div><dt>A command line for scripts</dt>
-          <dd>Every operation is a <code>paf</code> subcommand, so cron jobs and
-            CI can send and read messages too.</dd></div>
-        <div><dt>FIPS-approved algorithms only</dt>
-          <dd>P-256, AES-256-GCM, HKDF-SHA256 and PBKDF2, from the standard
-            Python <code>cryptography</code> package. Validated, too, on RHEL 9
-            or Rocky 9 in FIPS mode.</dd></div>
-        <div><dt>Nothing to run or keep alive</dt>
-          <dd>Close every client and the conversation is still there, as
-            ciphertext on disk, until someone opens it again.</dd></div>
-      </dl>
+      <div class="feat-grid">
+        <dl class="features">
+          <div><dt>Chats and groups</dt>
+            <dd>Direct messages and named groups, with unread counts beside each.
+              Type in any language: accents, CJK and emoji go in as typed.</dd></div>
+          <div><dt>Invites carry the keys</dt>
+            <dd>You can write to someone once one of you has invited the other and
+              the invite was accepted. The invite and its answer exchange your
+              public keys.</dd></div>
+          <div><dt>Safety numbers</dt>
+            <dd><code>/verify bob</code> shows 60 digits that are the same on both
+              screens. Compare them, and bob gets a <span class="mono">✓</span>. If
+              his key ever changes, paf keeps the old one and marks him
+              <span class="mono">!</span>.</dd></div>
+          <div><dt>Presence, typing and read receipts</dt>
+            <dd><span class="mono">•</span> active, <span class="mono">◦</span> idle,
+              <q>bob is typing...</q> and <q>✓ read by bob</q>. On unless you turn
+              it off with <code>/presence off</code>.</dd></div>
+          <div><dt>Search</dt>
+            <dd><code>/search</code> or <kbd>Ctrl-F</kbd> looks through every chat
+              and group you can read. It decrypts in memory and writes no index
+              anywhere.</dd></div>
+          <div><dt>Groups that can be renamed or deleted</dt>
+            <dd>Any member can invite or remove others. The group's owner can
+              rename it, or delete it: it stays readable for three days. Group
+              names are encrypted.</dd></div>
+          <div><dt>Keys, mouse or slash commands</dt>
+            <dd>Click, double-click, right-click for a menu, scroll with the
+              wheel. Every action is also a slash command, for terminals that keep
+              <kbd>Ctrl</kbd> keys for themselves.</dd></div>
+          <div><dt>A command line for scripts</dt>
+            <dd>Every operation is a <code>paf</code> subcommand, so cron jobs and
+              CI can send and read messages too.</dd></div>
+          <div><dt>FIPS-approved algorithms only</dt>
+            <dd>P-256, AES-256-GCM, HKDF-SHA256 and PBKDF2, from the standard
+              Python <code>cryptography</code> package. Validated, too, on RHEL 9
+              or Rocky 9 in FIPS mode.</dd></div>
+          <div><dt>Nothing to run or keep alive</dt>
+            <dd>Close every client and the conversation is still there, as
+              ciphertext on disk, until someone opens it again.</dd></div>
+        </dl>
+        <div class="spec-box">
+          <table class="spec">
+            <caption>Specification</caption>
+            <tbody>
+              <tr><th scope="row">Server</th><td>None<small>the clients share files, and nothing else</small></td></tr>
+              <tr><th scope="row">Identity keys</th><td>ECDH on NIST P-256</td></tr>
+              <tr><th scope="row">Messages</th><td>AES-256-GCM<small>keys from HKDF-SHA256</small></td></tr>
+              <tr><th scope="row">Key check</th><td>Safety numbers<small>60 digits, from SHA-256 of both public keys</small></td></tr>
+              <tr><th scope="row">Your config</th><td>AES-256-GCM<small>key from your passphrase: PBKDF2-HMAC-SHA256, 600,000 iterations</small></td></tr>
+              <tr><th scope="row">FIPS 140</th><td>Approved algorithms only<small>validated module with the system's OpenSSL on RHEL 9 or Rocky 9</small></td></tr>
+              <tr><th scope="row">Runs on</th><td>Linux, Python 3.9+<small>one dependency: cryptography</small></td></tr>
+              <tr><th scope="row">Install</th><td>One file, paf.pyz<small>or <code>pip install phoneafriend</code></small></td></tr>
+              <tr><th scope="row">Licence</th><td>GPL-3.0-or-later</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -401,60 +601,83 @@ footer li { margin: 0; }
           (<a href="#fips">more on FIPS</a>). Select a picture to see it full
           size.</p>
       </div>
-      <div class="gallery">
-        <figure class="wide">
-          <a href="assets/shot-start.png"><img src="assets/shot-start.png" width="856" height="555" loading="lazy" decoding="async"
-            alt="paf's first screen for alice. On the left: an invite from carol; chats with bob, marked active and verified, dave, marked idle with 2 unread, and frank; the group book-club with 1 unread; and carol and erin under USERS. On the right, a welcome note and the key reference."></a>
-          <figcaption>The first screen. carol's invite waits under INVITES. bob is
-            active (<span class="mono">•</span>) and verified
-            (<span class="mono">✓</span>); dave is idle (<span class="mono">◦</span>)
-            with two unread messages; #book-club has one. Names under USERS are on
-            the share but not yet contacts. With nothing open, the right-hand side
-            is the key reference.</figcaption>
+      <div class="shots">
+        <figure class="fig1">
+          <div class="figgrid">
+            <div class="shot">
+              <a href="assets/shot-start.png"><img src="assets/shot-start.png" width="856" height="555" loading="lazy" decoding="async"
+                alt="paf's first screen for alice. On the left: an invite from carol; chats with bob, marked active and verified, dave, marked idle with 2 unread, and frank; the group book-club with 1 unread; and carol and erin under USERS. On the right, a welcome note and the key reference."></a>
+              <span class="dot" style="--y: .124" aria-hidden="true">1</span>
+              <span class="dot" style="--y: .19" aria-hidden="true">2</span>
+              <span class="dot" style="--y: .318" aria-hidden="true">3</span>
+              <span class="dot" style="--y: .962" aria-hidden="true">4</span>
+            </div>
+            <ol class="notes">
+              <li><div><b>Invites carry the keys</b><span>carol's invite brought her
+                public key. Accepting it sends alice's back.</span></div></li>
+              <li><div><b>Presence and verified keys</b><span>bob is active
+                (<span class="mono">•</span>) and his key is verified
+                (<span class="mono">✓</span>); dave is idle
+                (<span class="mono">◦</span>). A key that changed shows
+                <span class="mono">!</span>.</span></div></li>
+              <li><div><b>Unread counts</b><span>beside every chat and group: two
+                from dave, one in #book-club.</span></div></li>
+              <li><div><b>The status line</b><span>who is logged in, whether OpenSSL
+                is in FIPS mode, and what the keys do here.</span></div></li>
+            </ol>
+          </div>
+          <figcaption><span class="fig">Figure 1</span>The first screen. carol's
+            invite waits under INVITES. bob is active (<span class="mono">•</span>)
+            and verified (<span class="mono">✓</span>); dave is idle
+            (<span class="mono">◦</span>) with two unread messages; #book-club has
+            one. Names under USERS are on the share but not yet contacts. With
+            nothing open, the right-hand side is the key reference.</figcaption>
         </figure>
-        <figure>
-          <a href="assets/shot-chat.png"><img src="assets/shot-chat.png" width="856" height="555" loading="lazy" decoding="async"
-            alt="alice's chat with bob, titled chat with bob (active) - verified. Four messages about lunch, then: read by bob, and: bob is typing. alice is typing: I'll bring the book."></a>
-          <figcaption>A chat. Under alice's last message, <q>✓ read by bob</q>,
-            and bob is typing a reply. The title says he is active and his key
-            is verified.</figcaption>
-        </figure>
-        <figure>
-          <a href="assets/shot-group.png"><img src="assets/shot-group.png" width="856" height="555" loading="lazy" decoding="async"
-            alt="The group book-club open: messages from bob, alice and dave about chapter 4, and read by bob, dave under alice's message."></a>
-          <figcaption>A group. Only members hold its key. Read receipts work
-            here too.</figcaption>
-        </figure>
-        <figure>
-          <a href="assets/shot-invite.png"><img src="assets/shot-invite.png" width="856" height="555" loading="lazy" decoding="async"
-            alt="carol's invite selected, and on the status line: chat invite from carol - accept? y=yes, n=decline, Esc."></a>
-          <figcaption>Answering an invite. carol's invite brought her public key;
-            answering <kbd>y</kbd> sends alice's back.</figcaption>
-        </figure>
-        <figure>
-          <a href="assets/shot-verify.png"><img src="assets/shot-verify.png" width="856" height="555" loading="lazy" decoding="async"
-            alt="A box titled safety number with dave: twelve groups of five digits, the note that dave sees the same number, and: not verified yet."></a>
-          <figcaption><code>/verify dave</code>. dave's screen shows the same
-            60 digits.</figcaption>
-        </figure>
-        <figure>
-          <a href="assets/shot-search.png"><img src="assets/shot-search.png" width="856" height="555" loading="lazy" decoding="async"
-            alt="A box titled search: noon, listing three messages containing noon, from book-club, dave and bob, newest first."></a>
-          <figcaption><code>/search noon</code>: every message with the word, in
-            every chat and group. Enter opens the conversation there.</figcaption>
-        </figure>
-        <figure>
-          <a href="assets/shot-keychange.png"><img src="assets/shot-keychange.png" width="856" height="555" loading="lazy" decoding="async"
-            alt="frank is marked with an exclamation mark, and a box titled frank's key changed: paf still uses the old key, and shows the safety number with the new key to compare."></a>
-          <figcaption>frank's key changed. paf keeps the old key, marks him
-            <span class="mono">!</span> and shows the number for the new key, to
-            accept only if it matches his.</figcaption>
-        </figure>
+        <div class="gallery">
+          <figure>
+            <a href="assets/shot-chat.png"><img src="assets/shot-chat.png" width="856" height="555" loading="lazy" decoding="async"
+              alt="alice's chat with bob, titled chat with bob (active) - verified. Four messages about lunch, then: read by bob, and: bob is typing. alice is typing: I'll bring the book."></a>
+            <figcaption><span class="fig">Figure 2</span>A chat. Under alice's last message, <q>✓ read by bob</q>,
+              and bob is typing a reply. The title says he is active and his key
+              is verified.</figcaption>
+          </figure>
+          <figure>
+            <a href="assets/shot-group.png"><img src="assets/shot-group.png" width="856" height="555" loading="lazy" decoding="async"
+              alt="The group book-club open: messages from bob, alice and dave about chapter 4, and read by bob, dave under alice's message."></a>
+            <figcaption><span class="fig">Figure 3</span>A group. Only members hold its key. Read receipts work
+              here too.</figcaption>
+          </figure>
+          <figure>
+            <a href="assets/shot-invite.png"><img src="assets/shot-invite.png" width="856" height="555" loading="lazy" decoding="async"
+              alt="carol's invite selected, and on the status line: chat invite from carol - accept? y=yes, n=decline, Esc."></a>
+            <figcaption><span class="fig">Figure 4</span>Answering an invite. carol's invite brought her public key;
+              answering <kbd>y</kbd> sends alice's back.</figcaption>
+          </figure>
+          <figure>
+            <a href="assets/shot-verify.png"><img src="assets/shot-verify.png" width="856" height="555" loading="lazy" decoding="async"
+              alt="A box titled safety number with dave: twelve groups of five digits, the note that dave sees the same number, and: not verified yet."></a>
+            <figcaption><span class="fig">Figure 5</span><code>/verify dave</code>. dave's screen shows the same
+              60 digits.</figcaption>
+          </figure>
+          <figure>
+            <a href="assets/shot-search.png"><img src="assets/shot-search.png" width="856" height="555" loading="lazy" decoding="async"
+              alt="A box titled search: noon, listing three messages containing noon, from book-club, dave and bob, newest first."></a>
+            <figcaption><span class="fig">Figure 6</span><code>/search noon</code>: every message with the word, in
+              every chat and group. Enter opens the conversation there.</figcaption>
+          </figure>
+          <figure>
+            <a href="assets/shot-keychange.png"><img src="assets/shot-keychange.png" width="856" height="555" loading="lazy" decoding="async"
+              alt="frank is marked with an exclamation mark, and a box titled frank's key changed: paf still uses the old key, and shows the safety number with the new key to compare."></a>
+            <figcaption><span class="fig">Figure 7</span>frank's key changed. paf keeps the old key, marks him
+              <span class="mono">!</span> and shows the number for the new key, to
+              accept only if it matches his.</figcaption>
+          </figure>
+        </div>
       </div>
     </div>
   </section>
 
-  <section id="how" aria-labelledby="how-h">
+  <section id="how" class="band" aria-labelledby="how-h">
     <div class="wrap split">
       <div class="prose">
         <h2 id="how-h">How it works</h2>
@@ -627,7 +850,7 @@ footer li { margin: 0; }
     </div>
   </section>
 
-  <section id="verify" aria-labelledby="verify-h">
+  <section id="verify" class="band" aria-labelledby="verify-h">
     <div class="wrap split">
       <div class="prose">
         <h2 id="verify-h">Checking a contact's key</h2>
@@ -714,7 +937,27 @@ footer li { margin: 0; }
       <div class="prose">
         <p>All of the cryptography comes from the standard Python
           <code>cryptography</code> package, and every algorithm is
-          FIPS-approved. Nothing is home-made.</p>
+          FIPS-approved. Nothing is home-made. The shared directory is the only
+          thing alice and bob have in common: here is what it shows about their
+          chat, beside what only their two clients hold.</p>
+      </div>
+      <div class="sees">
+        <div class="panel">
+          <h3>Anyone who can list /srv/paf</h3>
+          <p class="who">root, the other users on the share, a backup</p>
+<pre><code>dm/&lt;chat&gt;/&lt;time&gt;-&lt;tag&gt;.json  180 bytes  09:12
+<span class="k">its owner:</span> the sender's Unix account, on a shared machine
+<span class="k">for whom:</span>  not in the name
+<span class="k">inside:</span>    {"v": 2, "blob": "054QB80U508Lude…"}</code></pre>
+        </div>
+        <div class="panel safe">
+          <h3>alice's and bob's clients</h3>
+          <p class="who">and nobody else</p>
+<pre><code><span class="s">09:12 alice: are you coming to book club tonight?
+        ✓ read by bob
+09:12 bob: yes, I'll bring snacks</span>
+<span class="k">bob's key:</span> verified ✓, the safety numbers matched</code></pre>
+        </div>
       </div>
       <div class="table">
         <table>
@@ -769,7 +1012,7 @@ footer li { margin: 0; }
     </div>
   </section>
 
-  <section id="fips" aria-labelledby="fips-h">
+  <section id="fips" class="band" aria-labelledby="fips-h">
     <div class="wrap split">
       <div class="prose">
         <h2 id="fips-h">FIPS mode on RHEL 9 and Rocky 9</h2>
@@ -797,7 +1040,7 @@ python3 -m venv --system-site-packages ~/paf-venv
     </div>
   </section>
 
-  <section id="install" aria-labelledby="install-h">
+  <section id="install" class="ref" aria-labelledby="install-h">
     <div class="wrap">
       <h2 id="install-h">Install</h2>
       <div class="split">
@@ -861,7 +1104,7 @@ PAF_DIR=/srv/paf paf      # the same</code></pre></div>
     </div>
   </section>
 
-  <section id="commands" aria-labelledby="commands-h">
+  <section id="commands" class="ref band" aria-labelledby="commands-h">
     <div class="wrap">
       <h2 id="commands-h">Keys and commands</h2>
       <div class="split">
@@ -969,10 +1212,13 @@ $ paf -d /srv/paf -u alice read --to bob
     </div>
   </section>
 
-  <section id="new" aria-labelledby="new-h">
+  <section id="new" class="ref" aria-labelledby="new-h">
     <div class="wrap">
       <h2 id="new-h">What's new</h2>
       <ul class="news prose">
+        <li><span class="v">2.1.5<span class="d">2026-12-10</span></span>
+          <span>This website, redesigned: the first screen shows a real chat
+            and the files it leaves in the shared directory.</span></li>
         <li><span class="v">2.1.4<span class="d">2026-12-09</span></span>
           <span>This website's pictures are PNG, so web filters that block WebP
             no longer hide them.</span></li>
@@ -1009,7 +1255,7 @@ $ paf -d /srv/paf -u alice read --to bob
     </div>
   </section>
 
-  <section id="questions" aria-labelledby="questions-h">
+  <section id="questions" class="ref band" aria-labelledby="questions-h">
     <div class="wrap">
       <h2 id="questions-h">Questions</h2>
       <div class="prose">
@@ -1098,13 +1344,11 @@ $ paf -d /srv/paf -u alice read --to bob
   "use strict";
   var root = document.documentElement;
   var reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
-  var system = window.matchMedia("(prefers-color-scheme: dark)");
 
-  // ----- light and dark: follows the system until you choose
+  // ----- dark, unless you choose light (PAF-015)
   var themeButton = document.querySelector(".theme");
   function isDark() {
-    var t = root.dataset.theme;
-    return t ? t === "dark" : system.matches;
+    return root.dataset.theme !== "light";
   }
   function showTheme() {
     var dark = isDark();
@@ -1115,11 +1359,10 @@ $ paf -d /srv/paf -u alice read --to bob
   showTheme();
   themeButton.addEventListener("click", function () {
     var next = isDark() ? "light" : "dark";
-    root.dataset.theme = next;
+    if (next === "light") root.dataset.theme = "light"; else delete root.dataset.theme;
     try { localStorage.setItem("paf-theme", next); } catch (e) {}
     showTheme();
   });
-  if (system.addEventListener) system.addEventListener("change", showTheme);
 
   // ----- copy buttons on commands (without the comments after #)
   if (navigator.clipboard) {
@@ -1142,7 +1385,7 @@ $ paf -d /srv/paf -u alice read --to bob
 
   // ----- the screenshot viewer: full size, arrow keys, Esc closes
   var viewer = document.querySelector("dialog.viewer");
-  var links = Array.prototype.slice.call(document.querySelectorAll(".gallery a"));
+  var links = Array.prototype.slice.call(document.querySelectorAll(".shots a"));
   var current = 0;
   function show(i) {
     current = (i + links.length) % links.length;
@@ -1151,7 +1394,7 @@ $ paf -d /srv/paf -u alice read --to bob
     big.alt = small.alt;
     big.width = small.width * 2;
     big.height = small.height * 2;
-    viewer.querySelector("figcaption").innerHTML = a.parentNode.querySelector("figcaption").innerHTML;
+    viewer.querySelector("figcaption").innerHTML = a.closest("figure").querySelector("figcaption").innerHTML;
   }
   if (viewer && viewer.showModal) {
     links.forEach(function (a, i) {
@@ -1211,7 +1454,8 @@ $ paf -d /srv/paf -u alice read --to bob
   function Demo(fig) {
     var self = this;
     this.fig = fig;
-    this.stage = fig.querySelector(".stage");
+    this.stages = Array.prototype.slice.call(fig.querySelectorAll(".stage"));
+    this.drop = fig.querySelector(".drop");
     var controls = document.createElement("div");
     controls.className = "demo-controls";
     this.button = document.createElement("button");
@@ -1250,12 +1494,22 @@ $ paf -d /srv/paf -u alice read --to bob
     }).catch(function () { self.fig.querySelector(".demo-controls").remove(); });
   };
   Demo.prototype.build = function () {
-    var rec = this.rec, player = document.createElement("div"), panes = document.createElement("div");
-    player.className = "player";
-    player.setAttribute("aria-hidden", "true");
-    panes.className = "panes";
+    // one player over the still, or, where each terminal has a stage of
+    // its own (the first screen), one player in each
+    var rec = this.rec, self = this, panes = null;
     this.rows = [];
+    this.panes = [];
     for (var p = 0; p < rec.panes.length; p++) {
+      if (!panes || this.stages.length > 1) {
+        var player = document.createElement("div");
+        panes = document.createElement("div");
+        player.className = "player";
+        player.setAttribute("aria-hidden", "true");
+        panes.className = "panes";
+        player.appendChild(panes);
+        this.stages[Math.min(p, this.stages.length - 1)].appendChild(player);
+        this.panes.push(panes);
+      }
       var win = document.createElement("div"), scr = document.createElement("div"), rows = [];
       win.className = "win";
       win.innerHTML = '<div class="bar"><b>' + esc(rec.panes[p]) + "</b><span>paf --dir /srv/paf</span></div>";
@@ -1271,20 +1525,42 @@ $ paf -d /srv/paf -u alice read --to bob
       panes.appendChild(win);
       this.rows.push(rows);
     }
-    player.appendChild(panes);
-    this.stage.appendChild(player);
-    this.panes = panes;
-    var self = this;
-    new ResizeObserver(function () { self.fit(); }).observe(this.stage);
+    var fit = new ResizeObserver(function () { self.fit(); });
+    this.stages.forEach(function (stage) { fit.observe(stage); });
+    // the recording's marks, by frame: when the first screen's drawing of
+    // the directory shows a file appear, or someone's beacon change
+    this.cues = {};
+    Object.keys(rec.marks || {}).forEach(function (name) {
+      (self.cues[rec.marks[name]] = self.cues[rec.marks[name]] || []).push(name);
+    });
   };
   Demo.prototype.fit = function () {
     // the text terminals are scaled to cover the still exactly
-    if (!this.panes) return;
-    this.panes.style.transform = "none";
-    var w = this.panes.offsetWidth, h = this.panes.offsetHeight;
-    var box = this.stage.getBoundingClientRect();
-    if (!w || !h || !box.width) return;
-    this.panes.style.transform = "scale(" + Math.min(box.width / w, box.height / h) + ")";
+    var stages = this.stages;
+    (this.panes || []).forEach(function (panes, i) {
+      panes.style.transform = "none";
+      var w = panes.offsetWidth, h = panes.offsetHeight;
+      var box = stages[i].getBoundingClientRect();
+      if (!w || !h || !box.width) return;
+      panes.style.transform = "scale(" + Math.min(box.width / w, box.height / h) + ")";
+    });
+  };
+  Demo.prototype.cue = function (name) {
+    if (!this.drop) return;
+    this.drop.querySelectorAll(".fresh").forEach(function (el) { el.classList.remove("fresh"); });
+    this.drop.querySelectorAll('[data-show="' + name + '"]').forEach(function (el) {
+      el.classList.add("in", "fresh");
+    });
+    this.drop.querySelectorAll("[data-flash]").forEach(function (el) {
+      el.getAttribute("data-flash").split(" ").forEach(function (pair) {
+        var bits = pair.split(":");
+        if (bits[0] !== name) return;
+        el.querySelector(".ping").textContent = bits[1];
+        el.classList.add("flash");
+        clearTimeout(el.pafTimer);
+        el.pafTimer = setTimeout(function () { el.classList.remove("flash"); }, 1800);
+      });
+    });
   };
   Demo.prototype.reset = function () {
     var rec = this.rec;
@@ -1296,6 +1572,13 @@ $ paf -d /srv/paf -u alice read --to bob
     this.index = 0;
     this.elapsed = 0;
     this.rows.forEach(function (rows) { rows.forEach(function (r) { r.textContent = ""; }); });
+    if (this.drop) {
+      // the directory as it was when the recording started
+      this.drop.classList.add("live");
+      this.drop.querySelectorAll(".in, .fresh, .flash").forEach(function (el) {
+        el.classList.remove("in", "fresh", "flash");
+      });
+    }
   };
   Demo.prototype.apply = function (frame) {
     var screen = this.screens[frame[1]], rows = this.rows[frame[1]], dirty = {};
@@ -1341,6 +1624,7 @@ $ paf -d /srv/paf -u alice read --to bob
     var self = this, rec = this.rec, now = performance.now() - this.startAt;
     while (this.index < rec.frames.length && rec.frames[this.index][0] <= now) {
       this.apply(rec.frames[this.index]);
+      (this.cues[this.index] || []).forEach(function (name) { self.cue(name); });
       this.index++;
     }
     if (now < rec.length) {

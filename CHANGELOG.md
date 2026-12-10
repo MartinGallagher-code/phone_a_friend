@@ -11,6 +11,32 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.1.5 — 2026-12-10
+
+The website is redesigned (PAF-015). Nothing paf does changes.
+
+### Changed
+
+- **The website has a design of its own.** The owner chose between three
+  directions shown as mock-ups, and took the first, "the dead drop", with
+  parts of the second, "the datasheet". The page is dark by default, in the
+  terminal's own cyan and green, with a light theme in white and cobalt.
+- **The first screen shows paf working.** alice's and bob's real terminals
+  play the recorded chat, and between them the shared directory gains each
+  message file as it is written, while each person's beacon shows when they
+  are typing and when they have read. The directory's name and the file
+  sizes come from the recording's own shared directory: `tools/site_shots.py`
+  now marks those moments in `demo-chat.json`, writes each terminal of the
+  chat as a picture of its own (`demo-chat-alice.png`, `demo-chat-bob.png`),
+  and fills the listing into the page (`<!-- drop -->`).
+- **A specification table** beside "What it does", the first screenshot as
+  Figure 1 with numbered callouts, and the security section opening with
+  what a directory listing shows beside what only the two clients hold.
+- **The fonts are served from the site:** Latin subsets of Inter and
+  JetBrains Mono in `docs/assets/fonts/` (146 KB), under the SIL Open Font
+  License 1.1 (`LICENSES/OFL-1.1.txt`). The page still loads nothing from
+  any other site.
+
 ## 2.1.4 — 2026-12-09
 
 The website's pictures are PNG instead of WebP (PAF-014). Nothing paf does

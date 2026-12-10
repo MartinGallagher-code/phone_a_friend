@@ -30,11 +30,15 @@ the Sphinx site on Read the Docs, and `docs/index.html` is the GitHub Pages
 site.
 
 `docs/index.html` is one hand-written file that loads nothing from any other
-site: no badges, fonts or scripts from elsewhere. Its pictures and
-recordings (`docs/assets/`, all but `logo.svg`), its command-line session
-and the safety number in its third drawing, and the screen at the top of
-README.md all come from the real client: `tools/site_shots.py` runs this
-checkout's `paf` in pseudo-terminals and writes them (PAF-013). Run it again
+site: no badges, fonts or scripts from elsewhere. Its fonts are Latin
+subsets of Inter and JetBrains Mono in `docs/assets/fonts/`, under the OFL
+(`LICENSES/OFL-1.1.txt`, annotated in `REUSE.toml`). Its pictures and
+recordings (`docs/assets/`, all but `logo.svg` and the fonts), its
+command-line session, the safety number in its third drawing, the chat's
+files in the first screen's drawing of the shared directory, and the screen
+at the top of README.md all come from the real client: `tools/site_shots.py`
+runs this checkout's `paf` in pseudo-terminals and writes them (PAF-013,
+PAF-015). Run it again
 when the TUI's screens or the CLI's output change, and commit what it
 writes:
 
