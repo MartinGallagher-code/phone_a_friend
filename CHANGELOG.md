@@ -11,6 +11,21 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.1.6 — 2026-12-12
+
+A book about paf (PAF-016). Nothing paf does changes.
+
+### Added
+
+- **The book.** *phone_a_friend: Serverless Encrypted Chat in a Shared
+  Linux Directory* is a guide by task, how paf works, and a full reference
+  with a glossary and an index, for 2.1.5, made for Lulu as a paperback and
+  an eBook; its source and build are in the books repository,
+  <https://github.com/MartinGallagher-code/books/tree/main/phone-a-friend>.
+  Every screen and command-line session in it comes from paf itself:
+  `tools/site_shots.py`'s harness runs the pinned checkout. README.md links
+  to it.
+
 ## 2.1.5 — 2026-12-10
 
 The website is redesigned (PAF-015). Nothing paf does changes.

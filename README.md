@@ -10,6 +10,7 @@
 
 **Website:** <https://martingallagher-code.github.io/phone_a_friend/>
 **Documentation:** <https://phone-a-friend.readthedocs.io/>
+**The book:** *phone_a_friend: Serverless Encrypted Chat in a Shared Linux Directory*, a guide by task and a full reference for 2.1.5, as a paperback and an eBook; its source is <https://github.com/MartinGallagher-code/books/tree/main/phone-a-friend>
 
 Serverless, end-to-end-encrypted chat for people who share access to the same
 Linux directory (an NFS mount, a group-writable `/srv/chat`, a shared home
