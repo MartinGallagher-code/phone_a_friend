@@ -214,10 +214,12 @@ class SharedDir:
         return os.path.join(self.root, "users")
 
     def harden(self) -> None:
-        """Give ``users/``, ``invites/`` and ``replies/`` the sticky bit
-        (:func:`_sticky_dir`): created so, or added where this user owns
-        them."""
-        for top in ("users", "invites", "replies"):
+        """Give ``users/``, ``invites/``, ``replies/``, ``dm/`` and
+        ``groups/`` the sticky bit (:func:`_sticky_dir`): created so, or
+        added where this user owns them. ``dm/`` and ``groups/`` would
+        otherwise be made later as the parents of a chat's or a group's
+        directory, with the creating user's umask (PAF-017)."""
+        for top in ("users", "invites", "replies", "dm", "groups"):
             _sticky_dir(os.path.join(self.root, top))
 
     def user_dir(self, name: str) -> str:

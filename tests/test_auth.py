@@ -651,9 +651,27 @@ class HardeningTest(AuthCase):
 
     def test_new_top_directories_are_sticky_drop_boxes(self):
         self.register("alice")
-        for top in ("users", "invites", "replies"):
+        for top in ("users", "invites", "replies", "dm", "groups"):
             with self.subTest(top=top):
                 self.assertEqual(self.mode(top), 0o1777)
+
+    def test_dm_and_groups_do_not_take_the_creators_umask(self):
+        # PAF-017: they were made later, as the parents of a chat's or a
+        # group's directory, with whatever the umask left (755 under 022,
+        # 700 under 077), so no one else could start a chat or a group.
+        for umask in (0o022, 0o077):
+            with self.subTest(umask=oct(umask)):
+                for top in ("users", "invites", "replies", "dm", "groups"):
+                    shutil.rmtree(os.path.join(self.tmp, top), ignore_errors=True)
+                old = os.umask(umask)
+                try:
+                    a = Session.register(self.shared, f"a{umask}", "pw")
+                    Session.register(self.shared, f"b{umask}", "pw")
+                    a.create_group("g")
+                finally:
+                    os.umask(old)
+                self.assertEqual(self.mode("dm"), 0o1777)
+                self.assertEqual(self.mode("groups"), 0o1777)
 
     def test_login_adds_the_sticky_bit_to_ours(self):
         self.register("alice")

@@ -636,6 +636,10 @@ class TuiFipsTest(unittest.TestCase):
             self.assertIn("not in FIPS mode", tui.App(s).status)
         with mock.patch.object(crypto, "fips_enabled", return_value=True):
             self.assertNotIn("FIPS", tui.App(s).status)
+        # PAF-017: PAF_FIPS_WARNING=0 silences the status line too.
+        with mock.patch.object(crypto, "fips_enabled", return_value=False), \
+                mock.patch.dict(os.environ, {"PAF_FIPS_WARNING": "0"}):
+            self.assertNotIn("FIPS", tui.App(s).status)
 
 
 if __name__ == "__main__":

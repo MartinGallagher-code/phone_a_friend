@@ -210,8 +210,13 @@ The client creates its own subdirectories (drop-boxes get the sticky bit so
 users cannot delete each other's files). `users/`, `invites/` and `replies/`
 are sticky too, so no one can rename another user's directory away and put
 their own `identity.json` in its place: a new directory gets mode 1777, and
-the client adds the sticky bit to one its user owns. For a directory made
-before 2.1 by someone else, its owner (or root) can run
+the client adds the sticky bit to one its user owns. From 2.1.7, `dm/` and
+`groups/` are made the same way when the first user registers, so that
+everyone can start a chat or a group whatever the first user's umask; before,
+they were made later with the umask of whoever sent the first message or made
+the first group, often 755 or 700. For a directory made before then by
+someone else, its owner (or root) can run
+`chmod 1777 /srv/paf/dm /srv/paf/groups` and
 `chmod +t /srv/paf/users /srv/paf/invites /srv/paf/replies`.
 
 ## Use
@@ -230,6 +235,7 @@ In the TUI:
 | Ctrl-N             | invite a user to chat (pushes your public key)         |
 | Ctrl-G             | create a group                                         |
 | Ctrl-O             | invite a user to the open group (pushes the group key) |
+| Ctrl-F             | search every conversation (as `/search`)               |
 | PgUp / PgDn        | scroll message history, or the key reference           |
 | ← / →              | move the cursor in the input line                      |
 | Home / End         | start / end of the input line (also Ctrl-A / Ctrl-E)   |
@@ -275,12 +281,16 @@ Scrolling the conversation back to the bottom marks it read, as PgDn does.
 The menu (right-click or `/menu`) offers, for
 
 * a chat: Open, Unfriend, Verify (safety number), Invite to a group;
-* a group: Open, Invite a user, Remove a member, Leave;
+* a group: Open, Invite a user, Remove a member, Leave, Rename (owner),
+  Delete (owner);
 * an invite: Accept, Decline;
 * a name under USERS: Send a chat invite.
 
-Each item does exactly what its key or slash command does. Esc, or a click
-outside the menu, closes it without doing anything.
+Each item does exactly what its key or slash command does, and asks the same
+questions: Unfriend, Leave and Delete ask `[y/N]` first, as `/unfriend`,
+`/leave` and `/delete` do. Rename and Delete are on every member's menu, but
+only the group's owner can use them. Esc, or a click outside the menu,
+closes it without doing anything.
 
 Every action is also available as a **slash command** typed into the input
 line — these work in any terminal, including ones whose host application
@@ -301,7 +311,7 @@ Ctrl-N/Ctrl-G/Ctrl-O itself):
 /search WORDS    every message containing all the words, in every chat and group
 /menu            the selected item's menu
 /help            the key reference, over an open conversation
-/quit            exit
+/quit            exit (also /exit or /q)
 ```
 
 ### Scripting / headless use

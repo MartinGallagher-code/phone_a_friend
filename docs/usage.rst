@@ -23,6 +23,7 @@ Enter               open selection — or send, if the input line has text
 Ctrl-N              invite a user to chat (pushes your public key)
 Ctrl-G              create a group
 Ctrl-O              invite a user to the open group (pushes the group key)
+Ctrl-F              search every conversation (as ``/search``)
 PgUp / PgDn         scroll message history, or the key reference
 ← / →               move the cursor in the input line
 Home / End          start / end of the input line (also Ctrl-A / Ctrl-E)
@@ -76,12 +77,16 @@ Scrolling the conversation back to the bottom marks it read, as PgDn does.
 The menu (right-click or ``/menu``) offers, for
 
 * a chat: Open, Unfriend, Verify (safety number), Invite to a group;
-* a group: Open, Invite a user, Remove a member, Leave;
+* a group: Open, Invite a user, Remove a member, Leave, Rename (owner),
+  Delete (owner);
 * an invite: Accept, Decline;
 * a name under USERS: Send a chat invite.
 
-Each item does exactly what its key or slash command does. Esc, or a click
-outside the menu, closes it without doing anything.
+Each item does exactly what its key or slash command does, and asks the same
+questions: Unfriend, Leave and Delete ask ``[y/N]`` first, as ``/unfriend``,
+``/leave`` and ``/delete`` do. Rename and Delete are on every member's menu,
+but only the group's owner can use them. Esc, or a click outside the menu,
+closes it without doing anything.
 
 Verifying a contact
 -------------------
@@ -120,7 +125,7 @@ Ctrl-N/Ctrl-G/Ctrl-O itself):
    /search WORDS    every message containing all the words, in every chat and group
    /menu            the selected item's menu
    /help            the key reference, over an open conversation
-   /quit            exit
+   /quit            exit (also /exit or /q)
 
 Scripting / headless use
 ------------------------

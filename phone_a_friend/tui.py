@@ -179,7 +179,7 @@ KEY_REFERENCE = [
     "  /search WORDS  messages with all the words, anywhere",
     "  /menu          the selected item's menu",
     "  /help          this list, over a conversation",
-    "  /quit          quit",
+    "  /quit          quit (also /exit, /q)",
     "",
     "Commands work in any terminal, even one that",
     "keeps Ctrl or function keys for itself.",
@@ -306,7 +306,7 @@ class App:
         self.cursor = 0  # position in self.input
         self.hscroll = 0  # first character of self.input on screen
         self.status = f"logged in as {session.name} - {HELP}"
-        if not crypto.fips_enabled():
+        if not crypto.fips_enabled() and os.environ.get("PAF_FIPS_WARNING") != "0":
             self.status = (
                 f"logged in as {session.name} - OpenSSL is not in FIPS mode"
                 f" - {HELP}"
@@ -1185,6 +1185,7 @@ class App:
                 lines.append(f"{clip(lead, 14):<14} {self._hit_line(msg, terms)}")
                 choices.append((kind, target, fname))
         self.status = f"{count} found in {len(found)} conversation(s)"
+        self._draw(scr)  # the box is drawn over the screen as it stands
         choice = self._popup(scr, f"search: {' '.join(terms)} - Enter opens", lines)
         if choice is None:
             return
@@ -1434,7 +1435,10 @@ class App:
         elif cmd == "/group" and arg:
             self._create_group(arg)
         elif cmd == "/unfriend" and arg:
-            self._unfriend(arg)
+            if arg in self.s.config["contacts"]:
+                self._action_unfriend(scr, arg)  # asks, as the menu does
+            else:
+                self._unfriend(arg)  # says it is not a contact
         elif cmd == "/verify":
             name = arg
             if not name and self.active and self.active[0] == "dm":
@@ -1448,7 +1452,7 @@ class App:
             if gid is None:
                 self.status = "open a group first, then /leave"
             else:
-                self._remove_from_group(gid, self.s.name)
+                self._action_leave(scr, gid)  # asks, as the menu does
         elif cmd == "/search" and arg:
             self._search(scr, arg)
         elif cmd == "/presence" and arg.lower() in ("on", "off"):
