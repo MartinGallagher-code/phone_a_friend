@@ -11,6 +11,38 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.1.7 — 2026-12-12
+
+Fixes for what writing the book (PAF-016) turned up (PAF-017). 2.1.6 is the
+book's own pull request, which only adds a pointer to it.
+
+- **`dm/` and `groups/` are made with mode 1777** when the first user
+  registers, as `users/`, `invites/` and `replies/` are, and a login adds the
+  sticky bit to one its user owns. Before, they were made later, as the
+  parents of the first chat's or group's directory, with the umask of
+  whoever made it (often 755 or 700), so no one else could start a chat or
+  a group until an administrator ran `chmod`.
+- **`paf register` reads `PAF_USER`**, as every other subcommand does.
+- **`PAF_FIPS_WARNING=0` also silences the TUI**: the first status line no
+  longer says "OpenSSL is not in FIPS mode".
+- **A search's status line shows its result**: "3 found in 2
+  conversation(s)" is drawn before the results box, where "searching 2/2"
+  used to stay behind it.
+- **`/unfriend` and `/leave` ask first**, `[y/N]`, as Unfriend and Leave in
+  the menus always have. `/unfriend` of someone who is not a contact still
+  says so without asking.
+- **Docs:** README, the Sphinx pages and the website list Ctrl-F, the group
+  menu's Rename (owner) and Delete (owner), and `/exit` and `/q` beside
+  `/quit`; the key reference names them too. `docs/security.rst` gains *What
+  the filesystem cannot stop* (root, one account shared by several people,
+  several devices of one user), says that every public key must be a point
+  on P-256, and says how `dm/` and `groups/` are made.
+- **The website's pictures:** `shot-search.png` shows the search's result
+  on the status line, and `shot-start.png` no longer has the FIPS words
+  crowding it (`tools/site_shots.py` sets `PAF_FIPS_WARNING=0`).
+  `tools/site_shots.py` no longer hangs on macOS when it closes a terminal
+  whose client outlives SIGTERM.
+
 ## 2.1.6 — 2026-12-12
 
 A book about paf (PAF-016). Nothing paf does changes.

@@ -338,8 +338,17 @@ class Term:
         with contextlib.suppress(OSError):
             os.kill(self.pid, signal.SIGCONT)
             os.kill(self.pid, signal.SIGTERM)
+        # On macOS a client can outlive SIGTERM (seen waiting on its
+        # pseudo-terminal), and a plain waitpid then hangs the whole run.
+        # Give it two seconds, then SIGKILL.
         with contextlib.suppress(OSError, ChildProcessError):
-            os.waitpid(self.pid, 0)
+            deadline = time.monotonic() + 2
+            while os.waitpid(self.pid, os.WNOHANG) == (0, 0):
+                if time.monotonic() > deadline:
+                    os.kill(self.pid, signal.SIGKILL)
+                    os.waitpid(self.pid, 0)
+                    break
+                time.sleep(0.05)
         with contextlib.suppress(OSError):
             os.close(self.fd)
 

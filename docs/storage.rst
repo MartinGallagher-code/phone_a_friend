@@ -19,6 +19,11 @@ database and no server process. The layout:
      groups/<gid>/msgs/<...>.json   group messages, group-key encrypted
      beacons/<name>.<device>.json   presence, typing and read receipts
 
+``users/``, ``invites/``, ``replies/``, ``dm/`` and ``groups/`` are made
+with mode 1777 (anyone may add, the sticky bit stops anyone taking out
+another's entry) when the first user registers; ``dm/`` and ``groups/`` only
+since 2.1.7 (:doc:`security`, *What is authenticated*).
+
 Every encrypted file (``config.enc``, invites, replies, messages) is a JSON
 object with a ``"v"`` field naming its format, currently ``2``, and its
 ciphertext in base64 under ``"blob"`` or ``"sealed"``. ``identity.json``

@@ -131,6 +131,11 @@ class TuiSearchTest(SearchCase):
         self.assertIn("#club", shown)
         self.assertIn("alice: Club pizza night", shown)
         self.assertIn("searching 2/2", shown)
+        # PAF-017: the final count is drawn before the box goes over it, so
+        # the status line no longer stays at "searching 2/2" behind it.
+        done = shown.rindex("3 found in 2 conversation(s)")
+        self.assertLess(shown.rindex("searching 2/2"), done)
+        self.assertLess(done, shown.index("search: pizza - Enter opens"))
 
     def test_ctrl_f_and_no_hits_and_cancel(self):
         a, b, gid = self.fixtures()

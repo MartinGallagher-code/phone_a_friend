@@ -97,10 +97,11 @@ def cmd_tui(args) -> None:
 
 def cmd_register(args) -> None:
     shared = _shared_dir(args)
-    if not args.user:
-        raise StoreError("specify --user")
-    Session.register(shared, args.user, _passphrase(args, confirm=True))
-    print(f"registered {args.user}")
+    user = args.user or os.environ.get("PAF_USER")
+    if not user:
+        raise StoreError("specify --user (or set PAF_USER)")
+    Session.register(shared, user, _passphrase(args, confirm=True))
+    print(f"registered {user}")
 
 
 def cmd_invite(args) -> None:

@@ -42,6 +42,12 @@ of a group (PAF-009). Since 2.1 every invite and reply is checked first:
   ``from_pub`` must be the P-256 key the sender's ``identity.json``
   publishes (or, from a 0.x client, the X25519 key it lists as replaced, or
   publishes while still on 0.x).
+* **A public key must be a point on P-256**: a key from an
+  ``identity.json`` or a stored contact is checked with
+  :func:`phone_a_friend.crypto.is_public_key`, and every key agreement parses
+  the peer's key again with :func:`phone_a_friend.crypto.load_public_key`.
+  Both refuse a key of the wrong length or not on the curve, so no ECDH is
+  ever done with an invalid point.
 * **An acceptance must answer an invite you sent**: one with no matching
   invite in your config (in memory, or on disk, where another device of
   yours may have written it) is dropped, and your contacts do not change.
@@ -79,6 +85,14 @@ user owns), so no one can rename another user's directory away and put an
 someone else, the directories' owner, or root, can do it:
 ``chmod +t users invites replies``.
 
+Since 2.1.7 ``dm/`` and ``groups/`` are made the same way, mode 1777, when
+the first user registers (PAF-017). Before, they were made as the parents of
+the first chat's or group's directory, with the umask of whoever made it:
+often 755 or 700, so no one else could start a chat or a group, and without
+the sticky bit, so anyone who could write there could rename another pair's
+or group's directory away. On a share where they already exist, their owner,
+or root, can run ``chmod 1777 dm groups``.
+
 Verifying a contact
 -------------------
 
@@ -105,6 +119,35 @@ Mixing versions
 ignores the ``"auth"`` field and the new config keys, and keeps them when it
 saves). Only forged files are newly refused, and the unsigned notices of a
 2.0 client, as described above.
+
+What the filesystem cannot stop
+-------------------------------
+
+The checks above lean on the filesystem: on who owns a file, and on the
+sticky bit. Three cases fall outside them.
+
+* **Root** can read every file in the shared directory, ``config.enc``
+  included, delete or replace any file, and make a file owned by any
+  account, so the ownership checks do not hold against root. What root
+  holds of yours is a ciphertext to guess passphrases against, each guess
+  costing 600,000 PBKDF2 iterations, so a long passphrase is the defence.
+  Root could also replace someone's ``identity.json``: a contact who already
+  holds their key sees a key change, since a key is never replaced; someone
+  taking a first key trusts root's. Comparing safety numbers catches both.
+  This says nothing of root on the machine your client runs on, which can
+  watch the process itself.
+* **One Unix account shared by several people** (a service account, NFS
+  with ``all_squash``, a synced folder) separates no one: each of them can
+  read every ``config.enc``, delete or replace any file, and every file
+  passes the ownership check. Each person's passphrase is then the only
+  thing between the others and their private key.
+* **Several devices of one user** share one ``config.enc``. A client reads
+  it when it starts and, when it saves, writes back the whole config it
+  holds, without merging what another device wrote meanwhile; the last save
+  wins. So a change made on one device (a contact added, a read marker
+  moved) can be undone by a later save from another that was already
+  running. The one exception is an acceptance, which is checked against the
+  invites in the config on disk as well as in memory.
 
 Out of scope
 ------------

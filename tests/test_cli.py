@@ -82,6 +82,13 @@ class CliTest(unittest.TestCase):
         )
         self.assertIn("specify --user", err)
 
+    def test_register_takes_the_name_from_paf_user(self):
+        # PAF-017: as every other subcommand does.
+        os.environ["PAF_USER"] = "alice"
+        out, _ = self.run_cli("-d", self.tmp, "--passphrase", "pw", "register")
+        self.assertIn("registered alice", out)
+        self.assertTrue(os.path.isfile(os.path.join(self.tmp, "users", "alice", "identity.json")))
+
     def test_passphrase_from_env(self):
         os.environ["PAF_PASSPHRASE"] = "pw"
         out, _ = self.run_cli("-d", self.tmp, "-u", "alice", "register")

@@ -437,12 +437,22 @@ class TuiTest(TuiCase):
     # ------------------------------------------------------------- removals
     def test_unfriend_command_closes_active_chat(self):
         a, b = self.make_pair()
-        keys = [ENTER] + list("/unfriend alice") + [ENTER, -1]
+        keys = [ENTER] + list("/unfriend alice") + [ENTER, "y", ENTER, -1]
         app, _ = self.run_app(b, keys)
         self.assertNotIn("alice", b.config["contacts"])
         self.assertIsNone(app.active)
         self.assertIn("unfriended alice", app.status)
         self.assertTrue(any("ended your chat" in n for n in a.process_replies()))
+
+    def test_unfriend_command_asks_first(self):
+        # PAF-017: as Unfriend in the menu does; anything but y keeps her.
+        a, b = self.make_pair()
+        for answer in ([ENTER], ["n", ENTER], [ESC]):
+            with self.subTest(answer=answer):
+                app, scr = self.run_app(
+                    b, list("/unfriend alice") + [ENTER] + answer + [-1])
+                self.assertIn("alice", b.config["contacts"])
+                self.assertIn("unfriend alice? [y/N]", scr.rendered())
 
     def test_unfriend_unknown_user(self):
         a = Session.register(self.shared, "alice", "pw")
@@ -1510,7 +1520,9 @@ class LeaveCommandTest(TuiCase):
         app, _ = self.run_app(b, list("/leave") + [ENTER, -1])
         self.assertIn("open a group first, then /leave", app.status)
         gid = b.create_group("g")
-        app, _ = self.run_app(b, [ENTER] + list("/leave") + [ENTER, -1])
+        app, _ = self.run_app(b, [ENTER] + list("/leave") + [ENTER, ENTER, -1])
+        self.assertIn(gid, b.config["groups"])  # PAF-017: it asks; Enter is no
+        app, _ = self.run_app(b, [ENTER] + list("/leave") + [ENTER, "y", ENTER, -1])
         self.assertNotIn(gid, b.config["groups"])
         self.assertIn("left group #g", app.status)
 
