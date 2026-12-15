@@ -159,13 +159,28 @@ sticky bit. Three cases fall outside them.
   read every ``config.enc``, delete or replace any file, and every file
   passes the ownership check. Each person's passphrase is then the only
   thing between the others and their private key.
-* **Several devices of one user** share one ``config.enc``. A client reads
-  it when it starts and, when it saves, writes back the whole config it
-  holds, without merging what another device wrote meanwhile; the last save
-  wins. So a change made on one device (a contact added, a read marker
-  moved) can be undone by a later save from another that was already
-  running. The one exception is an acceptance, which is checked against the
-  invites in the config on disk as well as in memory.
+* **Several devices of one user** share one ``config.enc``. From 2.6.6 a
+  save merges what another device saved since this one last read or wrote
+  the file, rather than writing over it:
+
+  * A change only one device made is kept.
+  * Where both changed the same thing, read markers and times keep the
+    later, lists (invites sent) are joined, and anything else is the saving
+    device's.
+  * A contact or group one device removed stays removed, so an unfriend or
+    a leave is not undone by a device that still held it.
+  * A group both devices gave a new key keeps the one with the higher
+    epoch, and holds the other for reading.
+
+  The read, merge and write run under a lock on ``users/<name>/config.lock``
+  (``flock``), so two saves at once do not lose either. Where the file
+  system cannot lock, the save goes ahead without it, and two saves in the
+  same instant can still lose one. A device takes in what the others saved
+  when it next saves; until then it shows what it read. A device on a paf
+  older than 2.6.6 still writes over the file, so this holds once every
+  device has been upgraded. Before 2.6.6 the last save won, and a change made on one device could be undone by
+  another. An acceptance is also checked against the invites in the config
+  on disk as well as in memory, as before.
 
 Reporting a vulnerability
 -------------------------

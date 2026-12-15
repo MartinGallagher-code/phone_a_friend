@@ -11,6 +11,34 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.6.6 — 2026-12-15
+
+Several devices of one user no longer undo each other's changes (PAF-027).
+
+### Fixed
+
+- **A save merges `config.enc` instead of writing over it.** Before, each
+  device wrote back the whole config it held, so the last save won, and a
+  contact added or a group joined on one device could vanish when another
+  device that was already running saved.
+
+  Now a save re-reads the file and makes a three-way merge, against what
+  this device last read or wrote:
+  - a change only one device made is kept;
+  - read markers and times keep the later;
+  - lists are joined;
+  - a contact or group one device removed stays removed;
+  - a group both devices re-keyed keeps the higher epoch's key, and holds
+    the other for reading.
+
+  The merge updates the device's config in place, and runs under an
+  `flock` on `users/<name>/config.lock` (new, mode 0600), so two saves at
+  once lose nothing. Where the file system cannot lock, the save goes
+  ahead without it. A device still on an older paf writes over the file
+  as before, so upgrade every device.
+- `docs/security.rst` (*Several devices of one user*), README and
+  `docs/storage.rst` (the layout) are updated.
+
 ## 2.6.5 — 2026-12-15
 
 An SBOM and signed build provenance with every release (PAF-031).

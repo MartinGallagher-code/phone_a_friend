@@ -46,6 +46,9 @@ another user's ``invites/`` or ``replies/``:
 
 from __future__ import annotations
 
+import contextlib
+import copy
+import fcntl
 import hashlib
 import json
 import os
@@ -142,6 +145,97 @@ def _not_upgraded(name: str) -> StoreError:
 def _wrap(field: str, blob: bytes) -> bytes:
     """An encrypted record as written to disk: its format, then its bytes."""
     return json.dumps({"v": crypto.FORMAT, field: crypto.b64e(blob)}).encode()
+
+
+_GONE = object()  # a key one side of a merge does not have
+
+
+def _merge(base, mine, theirs):
+    """Three-way merge of two devices' copies of a JSON value (PAF-027):
+    ``base`` is what this device last read or wrote, ``mine`` what it holds
+    now, ``theirs`` what another device wrote since. ``_GONE`` stands for a
+    key that is not there. What only one side changed is taken from that
+    side. Where both changed: a key either side removed stays removed (an
+    unfriended contact or a group left is not brought back); dicts merge key
+    by key; lists merge as sets; numbers take the larger (read markers,
+    times); anything else is this device's."""
+    if _same(mine, theirs):
+        return mine
+    if _same(mine, base):
+        return theirs
+    if _same(theirs, base):
+        return mine
+    if mine is _GONE or theirs is _GONE:
+        return _GONE  # one side removed what the other changed: removed
+    if isinstance(mine, dict) and isinstance(theirs, dict):
+        old = base if isinstance(base, dict) else {}
+        out = {}
+        for key in list(mine) + [k for k in theirs if k not in mine]:
+            value = _merge(old.get(key, _GONE), mine.get(key, _GONE),
+                           theirs.get(key, _GONE))
+            if value is not _GONE:
+                out[key] = value
+        return out
+    if isinstance(mine, list) and isinstance(theirs, list):
+        dropped = {_ident(x) for x in (base if isinstance(base, list) else [])
+                   if _ident(x) not in {_ident(y) for y in mine}
+                   or _ident(x) not in {_ident(y) for y in theirs}}
+        out, seen = [], set()
+        for item in mine + theirs:
+            key = _ident(item)
+            if key not in seen and key not in dropped:
+                seen.add(key)
+                out.append(item)
+        return out
+    if _number(mine) is not None and _number(theirs) is not None:
+        return max(mine, theirs)
+    return mine
+
+
+def _same(a, b) -> bool:
+    return a is b or (a is not _GONE and b is not _GONE and a == b)
+
+
+def _ident(value) -> str:
+    return json.dumps(value, sort_keys=True)
+
+
+def _merge_config(base: dict, mine: dict, theirs: dict) -> dict:
+    """:func:`_merge` for a whole config. A group both devices gave a new
+    key keeps the one with the higher epoch (the larger key on a tie, as
+    every device would choose), and holds the other for reading."""
+    merged = _merge(base, mine, theirs)
+    for gid, group in merged.get("groups", {}).items():
+        a = mine.get("groups", {}).get(gid)
+        b = theirs.get("groups", {}).get(gid)
+        if not (isinstance(a, dict) and isinstance(b, dict)) or a.get("key") == b.get("key"):
+            continue
+        first = max((a, b), key=lambda g: (_number(g.get("epoch")) or 0, str(g.get("key"))))
+        other = b if first is a else a
+        group["key"], group["epoch"] = first.get("key"), first.get("epoch", 0)
+        old = [k for k in group.get("old_keys", []) if k != group["key"]]
+        if other.get("key") not in old:
+            old.insert(0, other.get("key"))
+        group["old_keys"] = old
+    return merged
+
+
+def _assign(target: dict, source: dict) -> None:
+    """Make ``target`` equal ``source`` in place, so that what still holds
+    one of its dicts or lists (a group's entry, the pending list) sees the
+    merged values."""
+    if target is source:
+        return
+    for key in [k for k in target if k not in source]:
+        del target[key]
+    for key, value in source.items():
+        held = target.get(key)
+        if isinstance(value, dict) and isinstance(held, dict):
+            _assign(held, value)
+        elif isinstance(value, list) and isinstance(held, list) and held is not value:
+            held[:] = value
+        else:
+            target[key] = value
 
 
 def _atomic_write(path: str, data: bytes, mode: int) -> None:
@@ -424,19 +518,15 @@ class Session:
         self._salt = b""
         self._iterations = 0
         self.config = config
-        config.setdefault("legacy_contacts", {})
-        config.setdefault("verified", {})     # contact -> the key verified
-        config.setdefault("key_changes", {})  # contact -> new key, not taken
+        Session._config_defaults(config)
         self.priv = crypto.private_key_from_bytes(crypto.b64d(config["priv"]))
         self.pub = crypto.public_key_bytes(self.priv)
         # PAF-025: messages are signed with a key of their own, never the
         # key-agreement key (SP 800-57: one key, one purpose)
-        config.setdefault("signing", {})     # contact -> their signing key
-        config.setdefault("sign_sent", {})   # contact -> our key we sent them
-        config.setdefault("sign_since", {})  # contact -> when they began signing
-        # anyone else -> {"pub", "sign_pub", "since"}, as their identity.json
-        # first showed them: kept while their identity key stays the same
-        config.setdefault("signing_seen", {})
+        # what config.enc held when this device read it: the base a save
+        # merges another device's changes against (PAF-027)
+        self._cfg_base = copy.deepcopy(config)
+        self._cfg_seen: Optional[tuple] = None
         self._new_sign_key = "sign_priv" not in config
         if self._new_sign_key:
             config["sign_priv"] = crypto.b64e(
@@ -498,6 +588,19 @@ class Session:
         session.save_config()
         audit.event("register", name)
         return session
+
+    @staticmethod
+    def _config_defaults(config: dict) -> None:
+        """The fields a config may lack, written by an older paf."""
+        config.setdefault("legacy_contacts", {})
+        config.setdefault("verified", {})     # contact -> the key verified
+        config.setdefault("key_changes", {})  # contact -> new key, not taken
+        config.setdefault("signing", {})     # contact -> their signing key
+        config.setdefault("sign_sent", {})   # contact -> our key we sent them
+        config.setdefault("sign_since", {})  # contact -> when they began signing
+        # anyone else -> {"pub", "sign_pub", "since"}, as their identity.json
+        # first showed them: kept while their identity key stays the same
+        config.setdefault("signing_seen", {})
 
     def _write_identity(self) -> None:
         identity = {
@@ -639,6 +742,64 @@ class Session:
         return self._legacy
 
     def save_config(self) -> None:
+        """Write the config, merged first with what another device of this
+        user saved since this one last read or wrote it (PAF-027), under a
+        lock so that two saves at once do not lose either."""
+        path = self.shared.config_path(self.name)
+        with self._config_lock():
+            theirs = self._config_on_disk(path)
+            if theirs is not None:
+                _assign(self.config, _merge_config(self._cfg_base, self.config, theirs))
+            self._write_config(path)
+            self._cfg_base = copy.deepcopy(self.config)
+
+    @contextlib.contextmanager
+    def _config_lock(self):
+        """An exclusive lock on ``users/<name>/config.lock`` while a save
+        reads, merges and writes. Where it cannot be had (a file system
+        without locks), the save goes ahead unlocked, as before 2.6.6."""
+        fd = None
+        try:
+            fd = os.open(
+                os.path.join(self.shared.user_dir(self.name), "config.lock"),
+                os.O_RDWR | os.O_CREAT, PRIVATE_FILE_MODE,
+            )
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        except OSError:
+            pass
+        try:
+            yield
+        finally:
+            if fd is not None:
+                os.close(fd)
+
+    def _config_on_disk(self, path: str) -> Optional[dict]:
+        """The config another device saved since this one last read or
+        wrote config.enc, or None: unchanged, missing, or not one this
+        session's key opens."""
+        try:
+            st = os.stat(path)
+        except OSError:
+            return None
+        seen = (st.st_mtime_ns, st.st_size, st.st_ino)
+        if seen == self._cfg_seen:
+            return None
+        try:
+            with open(path, "rb") as fh:
+                wrapper = json.loads(fh.read())
+            if wrapper.get("v") != crypto.FORMAT or crypto.b64d(wrapper["salt"]) != self._salt:
+                return None
+            theirs = json.loads(crypto.sym_decrypt(
+                self._cfg_key, crypto.b64d(wrapper["blob"]), b"paf-config"))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError,
+                crypto.DecryptError):
+            return None
+        if not isinstance(theirs, dict):
+            return None
+        Session._config_defaults(theirs)
+        return theirs
+
+    def _write_config(self, path: str) -> None:
         blob = crypto.sym_encrypt(
             self._cfg_key,
             json.dumps(self.config).encode(),
@@ -651,11 +812,9 @@ class Session:
             "aead": crypto.AEAD_NAME,
             "blob": crypto.b64e(blob),
         }
-        _atomic_write(
-            self.shared.config_path(self.name),
-            json.dumps(wrapper).encode(),
-            PRIVATE_FILE_MODE,
-        )
+        _atomic_write(path, json.dumps(wrapper).encode(), PRIVATE_FILE_MODE)
+        st = os.stat(path)
+        self._cfg_seen = (st.st_mtime_ns, st.st_size, st.st_ino)
 
     # --------------------------------------------------------- peer keys
     def _identity_pub(self, name: str) -> bytes:
