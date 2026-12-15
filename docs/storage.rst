@@ -100,7 +100,7 @@ A typing indicator lapses after 8 seconds without a refresh.
 **On NFS**, attribute caching (``acregmin``/``acdirmin``, 3 to 60 seconds by
 default) delays what other clients see, so presence is coarse and a typing
 indicator can arrive late or not at all. Read receipts are not affected
-beyond that delay.
+beyond that delay. :doc:`scale` has the numbers and the mount options.
 
 Drop-box directories (``invites/<name>/``, ``replies/<name>/``) are created
 with the sticky bit so users cannot delete each other's files.

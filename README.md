@@ -173,7 +173,10 @@ USERS                 │ 09:01 bob: the noodle place on fifth
   says how to set up the shared directory, back it up, upgrade, and what to
   do when someone leaves or a key is compromised;
   [On a STIG-hardened RHEL 9 host](https://phone-a-friend.readthedocs.io/en/latest/stig.html)
-  says what the DISA STIG means for paf, tested in CI on every change.
+  says what the DISA STIG means for paf, tested in CI on every change;
+  [How many users a shared directory holds](https://phone-a-friend.readthedocs.io/en/latest/scale.html)
+  gives the load each client puts on the filesystem, measured up to 500
+  users, and what it means on NFS.
 * **Found a vulnerability?** Report it privately, not in a public issue:
   [SECURITY.md](https://github.com/MartinGallagher-code/phone_a_friend/blob/main/SECURITY.md)
   says how, what is in scope, and which versions get fixes.

@@ -11,6 +11,41 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.6.7 — 2026-12-15
+
+How many users a shared directory holds, measured (PAF-036).
+
+### Added
+
+- **`tools/load_test.py`**, a load test for a shared directory. `setup`
+  registers N users and connects them; `run` has each of them poll as an
+  open TUI does, by running the TUI's own poll, while messages go round. It
+  reports filesystem calls per poll by kind, CPU, delivery latency and, on
+  an NFS mount, the NFS client's own operation counts. `tests/test_load.py`
+  runs it small, so it keeps working.
+- **"How many users a shared directory holds"** in the manual
+  (`docs/scale.rst`): results for 10, 100 and 500 users, what they mean on
+  NFS (attribute caching, delivery delay, locking options), and how to
+  measure on a site's own NFS. The host it was measured on has no NFS
+  client, so the numbers are filesystem calls, an upper bound on NFS
+  operations; NFS itself is still to be measured.
+
+### Found
+
+- A poll stats every user's `identity.json` and every beacon in the
+  directory, contacts or not, so a poll's cost grows with the number of
+  users (47 calls at 10 users, 1,066 at 500) and a site's load with its
+  square. Filed as PAF-041.
+
+### Fixed
+
+- The administrator's guide said paf takes no locks on NFS; since 2.6.6 it
+  takes one per user while saving `config.enc`, so NFS locking must stay on.
+- `test_config_encrypted_and_persistent` failed about one run in 200: it
+  looked for "bob" in `config.enc`, whose base64 ciphertext spells it now
+  and then by chance. It now looks in the wrapper's fields and the
+  ciphertext's bytes.
+
 ## 2.6.6 — 2026-12-15
 
 Several devices of one user no longer undo each other's changes (PAF-027).
