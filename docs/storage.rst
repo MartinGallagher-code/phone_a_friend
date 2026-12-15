@@ -93,9 +93,13 @@ key derived from it: the user's read marker there, and when they last typed
 in it. The TUI rewrites it at most every 15 seconds while you are active,
 sooner (but not within 2 seconds) when what it says changes, every 5 seconds
 while you type, and not at all once you have done nothing for 5 minutes. To
-read everyone's, each poll does one directory listing of ``beacons/`` and a
-``stat`` per file, and opens a file only when its modification time moved.
-A typing indicator lapses after 8 seconds without a refresh.
+read them, each poll does one directory listing of ``beacons/`` and a
+``stat`` per beacon of a contact or fellow group member, and opens a file
+only when its modification time moved. A beacon that told the client
+nothing, from someone it shares no conversation with, is looked at again
+only every 30 seconds or when the client's own conversations change, so a
+poll's cost does not grow with the number of users in the directory
+(PAF-041). A typing indicator lapses after 8 seconds without a refresh.
 
 **On NFS**, attribute caching (``acregmin``/``acdirmin``, 3 to 60 seconds by
 default) delays what other clients see, so presence is coarse and a typing

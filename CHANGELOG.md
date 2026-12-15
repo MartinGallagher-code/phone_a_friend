@@ -11,6 +11,23 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.6.8 — 2026-12-15
+
+A poll's cost no longer grows with the number of users in the shared
+directory (PAF-041).
+
+### Fixed
+
+- **Each poll stat'ed every user in the directory, twice.** Once for each
+  user's `identity.json`, for the sidebar's list of people to invite, and
+  once for each user's beacon, contacts or not. So the calls a site's
+  clients made together grew with the square of its users. Now the list of
+  users checks only names it has not seen, and a beacon from someone you
+  share no conversation with is looked at every 30 seconds, or at once when
+  your own conversations change. Contacts' beacons are read every poll, as
+  before. Measured with `tools/load_test.py`, filesystem calls a poll: 47 to
+  34 at 10 users, 231 to 38 at 100, 1,066 to 54 at 500.
+
 ## 2.6.7 — 2026-12-15
 
 How many users a shared directory holds, measured (PAF-036).

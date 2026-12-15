@@ -156,36 +156,71 @@ class BeaconStoreTest(TuiCase):
 
     def test_tick_cost_with_fifty_users(self):
         a, b = self.make_pair()
+        a.write_beacon()
         d = self.shared.beacons_dir()
-        os.makedirs(d, exist_ok=True)
         for i in range(50):
             with open(os.path.join(d, f"user{i}.dev{i}.json"), "w") as fh:
                 json.dump({"v": 2, "entries": {}}, fh)
         cache = {}
-        b.read_beacons(cache)
-        calls = {"listdir": 0, "open": 0}
-        real_listdir, real_open = os.listdir, builtins.open
+        b.read_beacons(cache, now=1000.0)
+        calls = {"listdir": 0, "stat": 0, "open": 0}
+        real_listdir, real_stat, real_open = os.listdir, os.stat, builtins.open
 
         def listdir(path):
             calls["listdir"] += 1
             return real_listdir(path)
 
+        def stat(path, *args, **kw):
+            calls["stat"] += 1
+            return real_stat(path, *args, **kw)
+
         def counting_open(path, *args, **kw):
             calls["open"] += 1
             return real_open(path, *args, **kw)
 
-        with mock.patch.object(store.os, "listdir", listdir), \
-                mock.patch.object(builtins, "open", counting_open):
-            b.read_beacons(cache)
-        self.assertEqual(calls, {"listdir": 1, "open": 0})
-        # one beacon changes: exactly one read
-        os.utime(os.path.join(d, "user7.dev7.json"), (1, 1))
-        calls.update(listdir=0, open=0)
-        with mock.patch.object(store.os, "listdir", listdir), \
-                mock.patch.object(builtins, "open", counting_open):
-            b.read_beacons(cache)
-        self.assertEqual(calls, {"listdir": 1, "open": 1})
+        def tick(now):
+            calls.update(listdir=0, stat=0, open=0)
+            with mock.patch.object(store.os, "listdir", listdir), \
+                    mock.patch.object(store.os, "stat", stat), \
+                    mock.patch.object(builtins, "open", counting_open):
+                got = b.read_beacons(cache, now=now)
+            return got
 
+        # PAF-041: fifty strangers cost nothing; the one contact, a stat
+        got = tick(1001.0)
+        self.assertEqual(calls, {"listdir": 1, "stat": 1, "open": 0})
+        self.assertEqual(len(got), 51)
+        # a stranger's beacon changes: not looked at until the recheck
+        os.utime(os.path.join(d, "user7.dev7.json"), (1, 1))
+        tick(1002.0)
+        self.assertEqual(calls, {"listdir": 1, "stat": 1, "open": 0})
+        # then every beacon is stat'ed once, and only the changed one read
+        tick(1000.0 + store.RECHECK_EVERY)
+        self.assertEqual(calls, {"listdir": 1, "stat": 51, "open": 1})
+        tick(1001.0 + store.RECHECK_EVERY)
+        self.assertEqual(calls, {"listdir": 1, "stat": 1, "open": 0})
+        # the contact's beacon changes: read at once
+        os.utime(os.path.join(d, f"alice.{a.device}.json"), (2, 2))
+        tick(1002.0 + store.RECHECK_EVERY)
+        self.assertEqual(calls, {"listdir": 1, "stat": 1, "open": 1})
+        # a clock that went back rechecks rather than trusting the cache
+        tick(10.0)
+        self.assertEqual(calls["stat"], 51)
+
+    def test_a_stranger_who_joins_a_conversation_of_ours_is_seen(self):
+        a, b = self.make_pair()
+        carol = Session.register(self.shared, "carol", "pw-carol")
+        gid = carol.create_group("team")
+        carol.write_beacon()
+        cache = {}
+        self.assertEqual(b.read_beacons(cache, now=1000.0)["carol"]["convs"], {})
+        # b joins carol's group: b's conversations change, so carol's
+        # beacon is read again at once, not after RECHECK_EVERY
+        carol.invite_group(gid, "bob")
+        (fname, payload), = b.list_invites()
+        b.accept_invite(fname, payload)
+        got = b.read_beacons(cache, now=1001.0)
+        self.assertIn(f"grp:{gid}", got["carol"]["convs"])
 
 class BeaconTuiTest(TuiCase):
     def app(self, session, clock):
