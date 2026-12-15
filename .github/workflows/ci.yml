@@ -150,6 +150,27 @@ jobs:
           test "$(wc -l < err.txt)" = 1
           grep -q python3-cryptography err.txt
 
+  stig:
+    # paf on a DISA STIG-hardened Rocky Linux 9 (PAF-030): the SCAP Security
+    # Guide's STIG profile applied with oscap, /home mounted noexec, users
+    # in login shells with umask 077, OpenSSL in FIPS mode. docs/stig.rst
+    # says what it shows.
+    name: paf.pyz (Rocky Linux 9, STIG-hardened)
+    needs: pyz
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: quay.io/rockylinux/rockylinux:9
+      options: --tmpfs /home:rw,noexec,nosuid,nodev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: paf.pyz
+          path: pyz
+      - name: Harden with the STIG profile, then three users chat
+        run: bash tools/stig_smoke.sh pyz/paf.pyz
+
   version:
     name: version
     runs-on: ubuntu-latest

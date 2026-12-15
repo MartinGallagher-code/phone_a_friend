@@ -168,7 +168,9 @@ Configuration management (CM)
        ``PAF_AUDIT`` (where the log goes), ``PAF_FIPS_REQUIRED`` (refuse to
        run outside FIPS mode) and ``PAF_FIPS_WARNING`` (silence the
        warning). Setting them for every user is the host's (``/etc/profile.d/``).
-       None is a lock: a user can change their own environment.
+       None is a lock: a user can change their own environment. On a host
+       hardened to the DISA RHEL 9 STIG, paf needs one exception, for the
+       shared directory's world-writable directories (:doc:`stig`).
    * - CM-7 Least functionality
      - paf
      - No server, no listener, no network access, no plug-ins; one

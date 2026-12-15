@@ -75,6 +75,7 @@ Contents
 
    installation
    administration
+   stig
    usage
    security
    sp800-53

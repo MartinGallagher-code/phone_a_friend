@@ -11,6 +11,33 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.6.4 — 2026-12-15
+
+paf on a DISA STIG-hardened RHEL 9 host (PAF-030).
+
+### Added
+
+- **CI job `paf.pyz (Rocky Linux 9, STIG-hardened)`** (`tools/stig_smoke.sh`).
+  It applies the SCAP Security Guide's STIG profile to a Rocky 9 container
+  with `/home` mounted noexec. Three users, each in a login shell with umask
+  077, OpenSSL in FIPS mode and `PAF_FIPS_REQUIRED=1`, register, chat, make
+  a group and remove a member. The job checks every mode paf set, that no
+  file is world-writable, that every world-writable directory is sticky,
+  and that no message is in the clear.
+- **`docs/stig.rst`, *On a STIG-hardened RHEL 9 host*.** It covers:
+  - what the job shows, and what a container cannot;
+  - each STIG rule that touches paf, by its RHEL-09 ID, and how paf meets
+    it;
+  - the one exception the shared directory needs
+    (`dir_perms_world_writable_system_owned`, for its sticky drop boxes);
+  - setup: paf installed under `/opt`, since a venv in a noexec `/home`
+    cannot run.
+
+  The page is linked from README, the administrator's guide, the
+  installation page and the SP 800-53 mapping (CM-6).
+- `MANIFEST.in` puts `tools/*.sh` in the sdist too, so it carries the
+  new script.
+
 ## 2.6.3 — 2026-12-15
 
 A member whose account is gone can still be removed from a group (PAF-040).

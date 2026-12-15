@@ -75,6 +75,10 @@ and its FIPS provider:
    ~/paf-venv/bin/pip install --no-deps phoneafriend
    ~/paf-venv/bin/paf --version               # last line: "FIPS mode on"
 
+On a STIG-hardened host ``/home`` is mounted ``noexec`` and a venv there
+cannot run: install paf for everyone under ``/opt`` instead
+(:doc:`stig`).
+
 ``paf --version`` ends with the OpenSSL in use and whether it is in FIPS
 mode. When it is not, every ``paf`` command prints one warning on stderr and
 carries on (the TUI says so on its status line); ``PAF_FIPS_WARNING=0``
