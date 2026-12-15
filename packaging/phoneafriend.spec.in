@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Martin J. Gallagher
+#
+# phoneafriend for Enterprise Linux 8 and 9 (PAF-035). tools/rpm.sh fills in
+# @VERSION@ and @DATE@ from phone_a_friend/__init__.py and CHANGELOG.md and
+# builds the source RPM; do not build from this file directly.
+#
+# On EL9 it runs on the system python3 (3.9). On EL8, whose python3 is 3.6,
+# it runs on the python39 module stream's interpreter, /usr/bin/python3.9.
+# Either way its one dependency is the distribution's own cryptography
+# package, which on a FIPS host is the module OpenSSL validates.
+
+%if 0%{?el8}
+%global python3_pkgversion 39
+%global __python3 /usr/bin/python3.9
+%global python3_sitelib /usr/lib/python3.9/site-packages
+%endif
+
+Name:           phoneafriend
+Version:        @VERSION@
+Release:        1%{?dist}
+Summary:        Serverless encrypted chat over a shared Linux directory
+License:        GPL-3.0-or-later
+URL:            https://github.com/MartinGallagher-code/phone_a_friend
+Source0:        %{name}-%{version}.tar.gz
+BuildArch:      noarch
+
+BuildRequires:  python%{python3_pkgversion}-devel
+BuildRequires:  python%{python3_pkgversion}-cryptography
+Requires:       python%{python3_pkgversion}-cryptography
+Provides:       paf = %{version}-%{release}
+
+%description
+phone_a_friend (the paf command) is end-to-end-encrypted chat for people
+who share a directory on a Linux host or an NFS export, with a curses TUI.
+There is no server process: each client reads and writes files in the
+shared directory and does its own encryption, with FIPS-approved
+algorithms only (P-256 ECDH and ECDSA, AES-256-GCM, HKDF-SHA256 and
+PBKDF2-HMAC-SHA256), through the distribution's python cryptography and
+OpenSSL.
+
+%prep
+%autosetup -n %{name}-%{version}
+
+%build
+%{__python3} tools/make_man.py paf.1
+
+%install
+install -d %{buildroot}%{python3_sitelib}
+cp -pr phone_a_friend %{buildroot}%{python3_sitelib}/
+# what pip would record, so importlib.metadata and pip list see it
+dist=%{buildroot}%{python3_sitelib}/%{name}-%{version}.dist-info
+install -d $dist
+cat > $dist/METADATA <<META
+Metadata-Version: 2.1
+Name: %{name}
+Version: %{version}
+Summary: %{summary}
+License: GPL-3.0-or-later
+Requires-Python: >=3.9
+Requires-Dist: cryptography>=3.3
+META
+echo rpm > $dist/INSTALLER
+printf '[console_scripts]\npaf = phone_a_friend.__main__:main\n' > $dist/entry_points.txt
+install -d %{buildroot}%{_bindir}
+cat > %{buildroot}%{_bindir}/paf <<LAUNCHER
+#!%{__python3} -s
+import sys
+from phone_a_friend.__main__ import main
+sys.exit(main())
+LAUNCHER
+chmod 0755 %{buildroot}%{_bindir}/paf
+install -Dpm 0644 paf.1 %{buildroot}%{_mandir}/man1/paf.1
+%py_byte_compile %{__python3} %{buildroot}%{python3_sitelib}/phone_a_friend
+
+%check
+# the whole suite, against the distribution's cryptography; the tests that
+# need git or PyYAML skip themselves
+PAF_AUDIT=off PAF_FIPS_WARNING=0 %{__python3} -m unittest discover -s tests
+
+%files
+%license LICENSES/GPL-3.0-or-later.txt
+%doc README.md CHANGELOG.md SECURITY.md
+%{_bindir}/paf
+%{_mandir}/man1/paf.1*
+%{python3_sitelib}/phone_a_friend/
+%{python3_sitelib}/%{name}-%{version}.dist-info/
+
+%changelog
+* @DATE@ Martin J. Gallagher - @VERSION@-1
+- phoneafriend @VERSION@; CHANGELOG.md, packaged with it, says what changed

@@ -201,6 +201,14 @@ can list the shared directory still sees:
 
 ## Install
 
+**As an RPM, on RHEL, Rocky or Alma 8 and 9:** `bash tools/rpm.sh rpm out`
+on the release it is for, then `sudo dnf install out/phoneafriend-*.noarch.rpm`.
+It installs `paf` and `man paf`, and uses the distribution's
+`cryptography` (on EL8, the `python39` stream's); CI builds, installs and
+runs it on Rocky 8 and 9.
+[Installation](https://phone-a-friend.readthedocs.io/en/latest/installation.html)
+has the details.
+
 **One file, no root, no pip.** Download `paf.pyz` from the
 [latest release](https://github.com/MartinGallagher-code/phone_a_friend/releases/latest)
 and run it:
@@ -477,6 +485,34 @@ A version already on PyPI is skipped rather than failing the run, so a
 re-run, or a release made after a manual run uploaded its version, still
 attaches `paf.pyz`. A run uses `publish.yml` as it is at the commit it
 publishes, so these checks hold from 2.1.2 on.
+
+## Building the RPMs on COPR
+
+The RPMs (`packaging/phoneafriend.spec.in`, `tools/rpm.sh`) can be built
+and served by [COPR](https://copr.fedorainfracloud.org), Fedora's build
+service, so EL hosts install paf with dnf and take updates with the rest of
+the system. It needs a Fedora account; the owner sets it up once:
+
+1. In COPR, **New project** `phoneafriend`, with the chroots
+   `epel-8-x86_64` and `epel-9-x86_64`.
+2. **Packages → New package**: source type **SCM**, clone URL
+   `https://github.com/MartinGallagher-code/phone_a_friend`, committish
+   `main`, build method **make srpm** (it runs `.copr/Makefile`, which
+   writes the spec from `__version__` and builds the source RPM).
+3. **Rebuild** it after each release, or turn on its GitHub webhook to
+   rebuild on every push to `main`.
+
+Hosts then install it with:
+
+```bash
+sudo dnf install dnf-plugins-core
+sudo dnf copr enable OWNER/phoneafriend
+sudo dnf install phoneafriend
+```
+
+COPR signs the packages with the project's own key. A site that only
+installs from its own signed repositories (Satellite, Pulp) mirrors them and
+signs them again.
 
 ## Shared-directory layout
 

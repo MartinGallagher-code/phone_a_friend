@@ -14,7 +14,7 @@ license = { text = "GPL-3.0-or-later" }
 authors = [{ name = "Martin J. Gallagher" }]
 maintainers = [{ name = "Martin J. Gallagher" }]
 requires-python = ">=3.9"
-dependencies = ["cryptography>=3.4"]
+dependencies = ["cryptography>=3.3"]
 keywords = ["chat", "encryption", "tui", "curses", "serverless", "e2ee"]
 classifiers = [
     "Development Status :: 4 - Beta",

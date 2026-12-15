@@ -485,7 +485,7 @@ class SbomTest(unittest.TestCase):
         self.assertNotEqual(check_release.sbom("9.9.9", self.files)["serialNumber"], one)
 
     def test_dependencies_come_from_pyproject(self):
-        self.assertEqual(check_release.requirements(), ["cryptography>=3.4"])
+        self.assertEqual(check_release.requirements(), ["cryptography>=3.3"])
         with open(os.path.join(self.dir, "pyproject.toml"), "w") as fh:
             fh.write('[project]\nname = "x"\n')
         with self.assertRaisesRegex(Refused, "no dependencies list"):
@@ -616,7 +616,8 @@ class WorkflowTest(unittest.TestCase):
 
     def test_ci_can_be_called_and_has_every_check(self):
         self.assertIn("workflow_call", self.ci["on"])
-        self.assertTrue({"test", "fips", "pyz", "pyz-rocky", "stig", "version", "reuse", "build"}
+        self.assertTrue({"test", "fips", "pyz", "pyz-rocky", "stig", "rpm", "version", "reuse",
+                         "build"}
                         <= set(self.ci["jobs"]))
         build = " ".join(self.runs(self.ci["jobs"]["build"]))
         self.assertIn("tools/check_release.py sdist", build)
