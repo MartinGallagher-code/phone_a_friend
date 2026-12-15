@@ -17,8 +17,9 @@ Security model
 * Invites and invite replies are "sealed" (ephemeral P-256 ECDH → HKDF →
   AES-256-GCM) to the recipient's public identity key.
 * All ciphertexts are authenticated (AEAD); tampered files are ignored.
-* Group removal is cooperative: the removed client discards its keys when it
-  sees the notice (the group key is not rotated).
+* When someone is removed from a group or leaves it, the group gets a new
+  key, sent to the members who stay (since 2.4; *Changing a group's key*,
+  below).
 
 What is authenticated
 ---------------------
@@ -52,11 +53,15 @@ of a group (PAF-009). Since 2.1 every invite and reply is checked first:
   invite in your config (in memory, or on disk, where another device of
   yours may have written it) is dropped, and your contacts do not change.
 * **Replies that carry no key are signed**: a decline, a group join, an
-  unfriend notice and a group removal carry
+  unfriend notice, a group removal, a group key change and a group leave
+  notice carry
   ``"auth"``, an HMAC-SHA256 over the reply under a key derived with HKDF
   from the static-static ECDH secret of sender and recipient, which only
-  those two can compute. A group removal's key also takes in the group key,
-  so only a member of the group can send one. The recipient checks it
+  those two can compute. For a group removal, key change or leave notice the
+  key also takes in a key of the group (the newest the sender holds; the
+  recipient tries every key of the group it holds), so only a member of the
+  group can send one, and one that is not signed is refused whoever owns
+  its file. The recipient checks it
   against the key it holds for the sender: their stored key if they are a
   contact, otherwise the one their ``identity.json`` publishes.
 * **Clients before 2.1 sign nothing.** Their unsigned decline, join or
@@ -158,6 +163,55 @@ reporting, not in a public issue. `SECURITY.md
 says how, what is in scope, how quickly reports are answered, and which
 versions get fixes.
 
+Changing a group's key
+----------------------
+
+Before 2.4 a removed member's client threw the group key away when it saw
+the notice, but nothing made it: a removed member who kept the key could go
+on reading. Since 2.4 the group gets a new key when someone leaves it or is
+removed.
+
+* **Who is in a group.** Each member's client writes a member record into
+  the group's ``msgs/`` (:doc:`storage`), encrypted under a key derived
+  from the group key and owned by the member's own account. A record counts
+  only when its file belongs to the account of the user it names. A
+  removed member's records are ignored, unless one opens with a key the
+  group got after they were removed, which only someone invited back can
+  have.
+* **Removing someone.** Your client sends them the removal notice, then
+  makes a new random key and seals it to each other member on the list, in
+  a key change signed with the old group key (*What is authenticated*,
+  above), and from then on writes with the new one. The key change also
+  carries the group's older keys, and the names of those removed.
+* **Leaving.** Your client sends each member a signed leave notice and
+  forgets the group. The member whose name comes first of those left makes
+  the new key, so one member does it, not all.
+* **Taking a new key.** A key change is taken only from a member: one that
+  is unsigned, malformed, or from someone the group has removed is refused,
+  with a notice. Two members who change the key at once both send theirs;
+  every client keeps the same one of the two (the one whose SHA-256 is
+  lower) and holds the other too, so whatever was sent with either stays
+  readable. A key change older than the key a client has is kept for
+  reading only.
+* **History.** Every client keeps the group's older keys and reads with
+  them, and an invite carries them, so someone who joins later reads the
+  group from its start, as before.
+* **Older clients.** A paf older than 2.4 cannot take a new key, and would
+  be cut off by one. So the key changes only if every member on the list
+  publishes ``"group-rekey"`` in its ``identity.json`` (2.4 does, from its
+  first log-in), and no registered user who has written in the group is
+  missing from the list (a member on an older paf writes no record).
+  Otherwise it stays as it was, and you are told whose paf is too old, or
+  who wrote without a record: once they have run 2.4, or been removed, the
+  key can change. Your client says who got the new key. A member on an
+  older paf who has never written in the group cannot be seen at all, and
+  loses the group at the next change, until they upgrade and are invited
+  again.
+
+What a removed member can still do: read everything written before their
+removal, as they always could; and, until the new key reaches everyone,
+read what a member who has not yet seen it writes with the old one.
+
 Out of scope
 ------------
 
@@ -173,7 +227,9 @@ Out of scope
   (*What a listing still shows*, below), but file names reveal timing, and
   file ownership reveals who writes where. Group names are encrypted in ``meta.json``, but its owner
   and the number and timing of a group's messages are visible.
-* Revoking group keys.
+* Cutting a removed member off from a group in which a member runs a paf
+  older than 2.4 (*Changing a group's key*, below), or a member this client
+  cannot see.
 
 What a listing still shows
 --------------------------
@@ -280,8 +336,16 @@ refused file cannot start a line of its own. The events:
      - the user removed peer from group
    * - ``group_left``
      - the user left group
+   * - ``group_member_left``
+     - peer left group
    * - ``removed_from_group``
      - peer removed the user from group
+   * - ``group_rekeyed``
+     - the user gave group a new key (epoch), sent to members
+   * - ``group_key_kept``
+     - group's key could not change, with the reason
+   * - ``group_key_received``
+     - peer gave group a new key (epoch)
    * - ``group_created``
      - the user created group
    * - ``group_renamed``

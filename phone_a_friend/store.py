@@ -94,13 +94,21 @@ WHAT = {
     "group_decline": "group decline",
     "contact_removed": "chat removal notice",
     "group_removed": "group removal notice",
+    "group_rekey": "group key change",
+    "group_left": "group leave notice",
 }
 #: Replies that carry no key, so that only a signature (or, from a client
 #: older than 2.1, which signs nothing, the file's owner) shows who sent them.
 SIGNED = {
     "contact_decline", "group_accept", "group_decline",
-    "contact_removed", "group_removed",
+    "contact_removed", "group_removed", "group_rekey", "group_left",
 }
+#: Replies signed with the group key as well, so only a member can send one,
+#: and refused unsigned, whoever owns the file.
+GROUP_SIGNED = {"group_removed", "group_rekey", "group_left"}
+#: What this client can do, published in identity.json for others to see:
+#: "group-rekey" takes a new group key (PAF-024).
+FEATURES = ["group-rekey"]
 #: Every kind of reply.
 REPLIES = SIGNED | {"contact_accept"}
 
@@ -176,6 +184,8 @@ FIELDS = {
     "group_decline": ("from", "group_id"),
     "contact_removed": ("from",),
     "group_removed": ("from", "group_id"),
+    "group_rekey": ("from", "group_id", "group_key"),
+    "group_left": ("from", "group_id"),
 }
 
 
@@ -183,6 +193,29 @@ def _well_formed(payload: dict, kind: str) -> bool:
     """Whether an invite or reply has the fields its kind needs, as strings
     (a list where a name belongs must not crash a reader)."""
     return all(isinstance(payload.get(f), str) for f in FIELDS[kind])
+
+
+def _open_any(keys: List[bytes], blob: bytes, aad: bytes) -> bytes:
+    """Decrypt ``blob`` with the first of ``keys`` that opens it."""
+    for key in keys[:-1]:
+        try:
+            return crypto.sym_decrypt(key, blob, aad)
+        except crypto.DecryptError:
+            continue
+    return crypto.sym_decrypt(keys[-1], blob, aad)
+
+
+def _key_list(value) -> List[str]:
+    """The group keys in an invite's or key change's list: each base64 of
+    a key of the right length; anything else is left out."""
+    out = []
+    for item in value if isinstance(value, list) else []:
+        try:
+            if isinstance(item, str) and len(crypto.b64d(item)) == crypto.KEY_LEN:
+                out.append(item)
+        except ValueError:
+            continue
+    return out
 
 
 def _auth_data(payload: dict) -> bytes:
@@ -307,6 +340,7 @@ class Session:
         self._moved_dm: set = set()  # contacts whose old directory we emptied
         self._notices: List[str] = []  # from list_invites: take_notices()
         self._ident_seen: Dict[str, tuple] = {}  # check_contact_keys' cache
+        self._recorded: set = set()  # (gid, key) we hold a member record for
 
     # ------------------------------------------------------------ accounts
     @staticmethod
@@ -354,6 +388,7 @@ class Session:
             "name": self.name,
             "v": crypto.FORMAT,
             "pub": crypto.b64e(self.pub),
+            "features": FEATURES,
         }
         if "legacy_pub" in self.config:
             # lets contacts who hold our 0.x key move to the new one
@@ -413,10 +448,11 @@ class Session:
         if migrated:
             session.save_config()
         try:
-            published = shared.read_identity(name).get("pub")
-        except StoreError:
+            ident = shared.read_identity(name)
+            published = (ident.get("pub"), ident.get("features"))
+        except (StoreError, AttributeError):
             published = None
-        if published != crypto.b64e(session.pub):
+        if published != (crypto.b64e(session.pub), FEATURES):
             session._write_identity()
         if migrated:
             session.migrate()
@@ -680,15 +716,20 @@ class Session:
             return self._contact_pub(name)
         return self._identity_pub(name)
 
-    def _auth_key(self, peer_pub: bytes, gid: Optional[str] = None) -> bytes:
+    def _auth_key(
+        self, peer_pub: bytes, gid: Optional[str] = None,
+        group_key: Optional[bytes] = None,
+    ) -> bytes:
         """The key a reply between us and ``peer_pub`` is signed with: from
         our ECDH secret, which only the two of us can compute, and for a
         group removal the group key as well, which only members hold."""
         secret = crypto.pair_key(self.priv, peer_pub)
         if gid is None:
             return crypto.hkdf(secret, b"paf-reply-auth-v1")
+        if group_key is None:
+            group_key = self._group_key(gid)
         return crypto.hkdf(
-            secret + self._group_key(gid), b"paf-reply-auth-grp-v1|" + gid.encode()
+            secret + group_key, b"paf-reply-auth-grp-v1|" + gid.encode()
         )
 
     def _signed(self, payload: dict, peer_pub: bytes, gid: Optional[str] = None) -> dict:
@@ -696,14 +737,20 @@ class Session:
         return dict(payload, auth=crypto.b64e(tag))
 
     def _auth_ok(self, payload: dict, kind: str) -> bool:
-        """Whether a reply's signature is its sender's."""
+        """Whether a reply's signature is its sender's. One signed with a
+        group key may be signed with any key of the group we hold: a sender
+        who has not yet seen the latest key change signs with the one before."""
         try:
-            gid = payload.get("group_id") if kind == "group_removed" else None
-            key = self._auth_key(self._known_pub(payload["from"]), gid)
+            peer = self._known_pub(payload["from"])
             tag = crypto.b64d(payload["auth"])
+            if kind not in GROUP_SIGNED:
+                keys = [self._auth_key(peer)]
+            else:
+                gid = payload["group_id"]
+                keys = [self._auth_key(peer, gid, k) for k in self._group_keys(gid)]
         except (StoreError, ValueError, TypeError, AttributeError, KeyError):
             return False
-        return crypto.mac_ok(key, _auth_data(payload), tag)
+        return any(crypto.mac_ok(key, _auth_data(payload), tag) for key in keys)
 
     def _check_reply(self, path: str, payload: dict, kind: str) -> Optional[str]:
         """Why a reply cannot be acted on, or None (see the module's
@@ -719,7 +766,7 @@ class Session:
                     f"it is not signed with {sender}'s key"
                 )
         elif kind in SIGNED and (
-            kind == "group_removed" or not self._owner_proves(sender)
+            kind in GROUP_SIGNED or not self._owner_proves(sender)
         ):
             return (
                 f"ignored an unsigned {what} from {sender}: nothing shows it "
@@ -855,10 +902,15 @@ class Session:
             "group_id": gid,
             "group_name": group["name"],
             "group_key": group["key"],
+            # PAF-024: the keys the group had before, so its history stays
+            # readable, and how many times its key has changed
+            "group_old_keys": list(group.get("old_keys", [])),
+            "group_epoch": group.get("epoch", 0),
             "ts": time.time(),
         }
         self._drop_sealed(self.shared.invites_dir(other), crypto.b64e(pub), payload)
         self.config["pending"].append({"type": "group", "to": other, "group_id": gid})
+        group.get("removed", {}).pop(other, None)
         self.save_config()
         audit.event("invite_sent", self.name, peer=other, kind="group", group=gid)
 
@@ -970,6 +1022,12 @@ class Session:
                 "name": payload["group_name"],
                 "key": payload["group_key"],
             }
+            old = _key_list(payload.get("group_old_keys"))
+            epoch = payload.get("group_epoch")
+            if old:
+                self.config["groups"][gid]["old_keys"] = old
+            if isinstance(epoch, int) and epoch > 0:
+                self.config["groups"][gid]["epoch"] = epoch
             desc = f"group '{payload['group_name']}'"
             reply = {
                 "type": "group_accept",
@@ -985,6 +1043,8 @@ class Session:
             self._signed(reply, reply_pub),
         )
         self._discard(os.path.join(self.shared.invites_dir(self.name), fname))
+        if payload["type"] == "group":
+            self._ensure_member_record(payload["group_id"])
         audit.event(
             "invite_accepted", self.name, peer=sender, kind=payload["type"],
             group=payload.get("group_id"),
@@ -1039,21 +1099,34 @@ class Session:
             self._signed({"type": "contact_removed", "from": self.name}, pub),
         )
 
-    def remove_group_member(self, gid: str, other: str) -> None:
+    def remove_group_member(self, gid: str, other: str) -> str:
         """Remove a user from a group; any member can, mirroring invites.
+        Returns what happened, for the user.
 
-        Removing yourself leaves the group. Removal is cooperative: the
-        removed user's client discards the group key when it sees the
-        notice — the key itself is not rotated. The notice is signed with
-        the group key, so only a member can send one."""
+        Removing yourself leaves the group, and tells the other members
+        (PAF-024) so that one of them changes the key. Removing someone else
+        sends them a notice, signed with the group key so only a member can
+        send one, and then changes the group key (:meth:`_rotate_group`), so
+        that a removed client that keeps the old key cannot read what is
+        written next."""
         group = self.config["groups"].get(gid)
         if group is None:
             raise StoreError("you are not a member of that group")
         if other == self.name:
+            notice = {"type": "group_left", "from": self.name, "group_id": gid}
+            for name in self.group_roster(gid):
+                try:
+                    pub = self._identity_pub(name)
+                except StoreError:
+                    continue
+                self._drop_sealed(
+                    self.shared.replies_dir(name), crypto.b64e(pub),
+                    self._signed(notice, pub, gid),
+                )
             del self.config["groups"][gid]
             self.save_config()
             audit.event("group_left", self.name, group=gid)
-            return
+            return f"left group #{group['name']}"
         pub = self._identity_pub(other)
         notice = {
             "type": "group_removed",
@@ -1067,6 +1140,233 @@ class Session:
             self._signed(notice, pub, gid),
         )
         audit.event("group_member_removed", self.name, peer=other, group=gid)
+        return f"removed {other} from #{group['name']}: " + self._rotate_group(gid, other)
+
+    # ------------------------------------------------- group keys (PAF-024)
+    def _group_keys(self, gid: str) -> List[bytes]:
+        """Every key of the group we hold, the current one first."""
+        keys = [self._group_key(gid)]
+        for item in self.config["groups"][gid].get("old_keys", []):
+            key = crypto.b64d(item)
+            if len(key) == crypto.KEY_LEN and key not in keys:
+                keys.append(key)
+        return keys
+
+    @staticmethod
+    def _member_key(group_key: bytes, gid: str) -> bytes:
+        return crypto.hkdf(group_key, b"paf-grp-member-v1|" + gid.encode())
+
+    def _member_files(self, gid: str) -> List[str]:
+        directory = self.shared.group_msgs_dir(gid)
+        try:
+            names = sorted(os.listdir(directory))
+        except OSError:
+            return []
+        return [os.path.join(directory, n) for n in names if n.endswith(".member")]
+
+    def _read_member(
+        self, path: str, gid: str, keys: List[bytes]
+    ) -> Tuple[Optional[str], int]:
+        """(the name in a member record, the index in ``keys`` of the key it
+        opens with), if it opens with one and its file belongs to that
+        user's account; else (None, -1)."""
+        aad = b"paf-grp-member|" + gid.encode()
+        try:
+            with open(path, "rb") as fh:
+                blob = crypto.b64d(json.loads(fh.read())["blob"])
+        except (OSError, ValueError, KeyError, TypeError):
+            return None, -1
+        for index, key in enumerate(keys):
+            try:
+                record = json.loads(crypto.sym_decrypt(self._member_key(key, gid), blob, aad))
+                name = record["name"]
+            except (crypto.DecryptError, ValueError, KeyError, TypeError):
+                continue
+            if isinstance(name, str) and SAFE_NAME.match(name) and self._owner_ok(path, name):
+                return name, index
+            return None, -1
+        return None, -1
+
+    def group_roster(self, gid: str) -> List[str]:
+        """The other members of a group, as far as this client can tell:
+        everyone with a member record (``groups/<gid>/msgs/*.member``)
+        that opens with a key of the group we hold, less anyone removed
+        since, unless their record opens with the current key: someone
+        removed and then invited again. That is a current key other than
+        the one the group had when they were removed, which they kept.
+        A member whose paf is older than 2.4 writes no record, so is not
+        on it."""
+        group = self.config["groups"][gid]
+        keys = self._group_keys(gid)
+        removed = group.get("removed", {})
+        names = set()
+        for path in self._member_files(gid):
+            name, index = self._read_member(path, gid, keys)
+            if name is not None and name != self.name and (
+                name not in removed
+                or (index == 0 and removed[name] != group["key"])
+            ):
+                names.add(name)
+        return sorted(names)
+
+    def _ensure_member_record(self, gid: str) -> None:
+        """Write our member record under the group's current key, once."""
+        group = self.config["groups"].get(gid)
+        if group is None or (gid, group["key"]) in self._recorded:
+            return
+        key = self._group_key(gid)
+        for path in self._member_files(gid):
+            if self._read_member(path, gid, [key])[0] == self.name:
+                self._recorded.add((gid, group["key"]))
+                return
+        record = json.dumps({"name": self.name, "ts": time.time()}).encode()
+        blob = crypto.sym_encrypt(
+            self._member_key(key, gid), record, b"paf-grp-member|" + gid.encode()
+        )
+        directory = self.shared.group_msgs_dir(gid)
+        try:
+            _make_dir(directory, DROP_DIR_MODE)
+            _atomic_write(
+                os.path.join(directory, secrets.token_hex(8) + ".member"),
+                _wrap("blob", blob), PUBLIC_FILE_MODE,
+            )
+        except OSError:
+            return  # a group being removed; nothing to record
+        self._recorded.add((gid, group["key"]))
+
+    def _rotation_blocker(self, roster: List[str]) -> Optional[str]:
+        """Why the group key cannot change: a member whose paf could not
+        take the new one."""
+        for name in roster:
+            try:
+                features = self.shared.read_identity(name).get("features")
+            except (StoreError, AttributeError):
+                features = None
+            if not isinstance(features, list) or "group-rekey" not in features:
+                return f"{name}'s paf is older than 2.4 and could not take a new key"
+        return None
+
+    def _unlisted_writers(self, gid: str, listed: List[str]) -> List[str]:
+        """Registered users who have written in the group but are not in
+        ``listed``: members whose paf is older than 2.4, which writes no
+        member record, so a new key would cut them off."""
+        msgs = self.load_messages("grp", gid, self.list_message_files("grp", gid))
+        names = {m.get("from") for m in msgs.values()}
+        return sorted(
+            n for n in names
+            if isinstance(n, str) and SAFE_NAME.match(n) and n not in listed
+            and self.shared.user_exists(n)
+        )
+
+    def _rotate_group(self, gid: str, gone: str) -> str:
+        """Give the group a new key, sealed to each member on its roster,
+        after ``gone`` was removed or left. Returns what happened, for the
+        user. The key does not change while a member on the roster runs a
+        paf that could not take it, or while someone who has written in the
+        group is not on the roster: nobody is cut off silently."""
+        group = self.config["groups"][gid]
+        # who is out, and the key they could hold when they went
+        group.setdefault("removed", {}).setdefault(gone, group["key"])
+        removed = sorted(group["removed"])
+        roster = [n for n in self.group_roster(gid) if n != gone]
+        blocker = self._rotation_blocker(roster)
+        unlisted = self._unlisted_writers(gid, roster + removed + [self.name])
+        if blocker is None and unlisted:
+            blocker = (
+                f"{', '.join(unlisted)} wrote in #{group['name']} but "
+                f"{'has' if len(unlisted) == 1 else 'have'} no member record "
+                "(paf older than 2.4?): once they have run 2.4, or have been "
+                "removed, the key can change"
+            )
+        if blocker is not None:
+            self.save_config()
+            audit.event("group_key_kept", self.name, group=gid, reason=blocker)
+            return f"the group key was not changed: {blocker}"
+        new = crypto.b64e(crypto.new_symmetric_key())
+        epoch = group.get("epoch", 0) + 1
+        old_keys = [group["key"]] + [
+            k for k in group.get("old_keys", []) if k != group["key"]
+        ]
+        for name in roster:
+            try:
+                pub = self._identity_pub(name)
+            except StoreError:
+                continue
+            payload = {
+                "type": "group_rekey", "from": self.name, "group_id": gid,
+                "group_key": new, "epoch": epoch, "removed": removed,
+                "old_keys": old_keys,
+            }
+            # signed with the key it replaces, which every member holds
+            self._drop_sealed(
+                self.shared.replies_dir(name), crypto.b64e(pub),
+                self._signed(payload, pub, gid),
+            )
+        group["old_keys"] = old_keys
+        group["key"] = new
+        group["epoch"] = epoch
+        self.save_config()
+        self._ensure_member_record(gid)
+        audit.event(
+            "group_rekeyed", self.name, group=gid, epoch=epoch, members=len(roster)
+        )
+        sent = ", ".join(roster) if roster else "nobody else"
+        return f"new group key sent to {sent}"
+
+    def _take_rekey(self, payload: dict) -> Tuple[Optional[str], Optional[str]]:
+        """Act on a group key change. Returns (notice, refusal)."""
+        gid, sender = payload["group_id"], payload["from"]
+        group = self.config["groups"][gid]
+        what = WHAT["group_rekey"]
+        removed = payload.get("removed")
+        removed = [n for n in removed if isinstance(n, str)] if isinstance(removed, list) else []
+        epoch = payload.get("epoch")
+        if sender in group.get("removed", {}) and sender not in self.group_roster(gid):
+            return None, (
+                f"refused a {what} from {sender}: {sender} is no longer in the group"
+            )
+        if not _key_list([payload["group_key"]]) or not isinstance(epoch, int) or epoch < 1:
+            return None, f"refused a {what} from {sender}: it is malformed"
+        if self.name in removed:
+            return None, None  # the removal notice says the rest
+        new = payload["group_key"]
+        known = [group["key"]] + group.get("old_keys", [])
+        old_keys = list(group.get("old_keys", []))
+        for item in _key_list(payload.get("old_keys")) + [new]:
+            if item not in known and item not in old_keys:
+                old_keys.append(item)
+        mine = group.get("epoch", 0)
+
+        def rank(item):
+            return hashlib.sha256(item.encode()).hexdigest()
+
+        # those it names as removed are out from the key we hold now on
+        for name in removed:
+            group.setdefault("removed", {}).setdefault(name, group["key"])
+        if epoch > mine or (epoch == mine and new != group["key"]
+                            and rank(new) < rank(group["key"])):
+            # two members who changed the key at once: everyone keeps the
+            # same one of the two, and can still read what was sent with both
+            if group["key"] not in old_keys:
+                old_keys.append(group["key"])
+            old_keys = [k for k in old_keys if k != new]
+            group["key"], group["epoch"] = new, epoch
+        group["old_keys"] = old_keys
+        audit.event("group_key_received", self.name, peer=sender, group=gid, epoch=epoch)
+        self._ensure_member_record(gid)
+        return f"{sender} changed the key of #{group['name']}", None
+
+    def _take_leave(self, payload: dict) -> str:
+        """A member left: note it, and if we come first of those who are
+        left, change the key (one member does, not all)."""
+        gid, sender = payload["group_id"], payload["from"]
+        group = self.config["groups"][gid]
+        group.setdefault("removed", {}).setdefault(sender, group["key"])
+        audit.event("group_member_left", self.name, peer=sender, group=gid)
+        notice = f"{sender} left #{group['name']}"
+        if min(self.group_roster(gid) + [self.name]) == self.name:
+            notice += ": " + self._rotate_group(gid, sender)
+        return notice
 
     def process_replies(self) -> List[str]:
         """Consume invite replies addressed to us. Returns notices: what
@@ -1146,6 +1446,15 @@ class Session:
                 notices.append(
                     f"{sender} ended your chat - a new invite can restore it"
                 )
+            elif kind == "group_rekey":
+                notice, refused = self._take_rekey(payload)
+                if refused is not None:
+                    audit.event("refused", self.name, file=fname, reason=refused)
+                    warnings.append(refused)
+                elif notice is not None:
+                    notices.append(notice)
+            elif kind == "group_left":
+                notices.append(self._take_leave(payload))
             else:  # group_removed
                 group = self.config["groups"].pop(payload["group_id"])
                 audit.event(
@@ -1171,7 +1480,8 @@ class Session:
             return self._has_pending(kind.split("_")[0], sender, gid)
         if kind == "contact_removed":
             return sender in self.config["contacts"]
-        return payload.get("group_id") in self.config["groups"]  # group_removed
+        # group_removed, group_rekey, group_left
+        return payload.get("group_id") in self.config["groups"]
 
     def _has_pending(self, kind: str, to, gid: Optional[str] = None) -> bool:
         """Whether we sent ``to`` an invite of this kind, still unanswered:
@@ -1234,6 +1544,7 @@ class Session:
             group_name.strip(),
         )
         self.save_config()
+        self._ensure_member_record(gid)
         audit.event("group_created", self.name, group=gid)
         return gid
 
@@ -1268,16 +1579,23 @@ class Session:
         if not isinstance(meta, dict):
             return None
         if "name_blob" in meta:
+            # the owner writes it with the key it holds; after a key change
+            # by someone else, that can be one of the group's older keys
             try:
-                meta["name"] = crypto.sym_decrypt(
-                    self._group_meta_key(gid),
-                    crypto.b64d(meta["name_blob"]),
-                    b"paf-grp-meta|" + gid.encode(),
-                ).decode()
-            except (
-                StoreError, ValueError, TypeError, AttributeError,
-                crypto.DecryptError,
-            ):
+                blob = crypto.b64d(meta["name_blob"])
+                keys = self._group_keys(gid)
+            except (StoreError, ValueError, TypeError, AttributeError):
+                return None
+            for key in keys:
+                try:
+                    meta["name"] = crypto.sym_decrypt(
+                        crypto.hkdf(key, b"paf-grp-meta-v2|" + gid.encode()),
+                        blob, b"paf-grp-meta|" + gid.encode(),
+                    ).decode()
+                    break
+                except (crypto.DecryptError, ValueError):
+                    continue
+            else:
                 return None
         if not isinstance(meta.get("name"), str):
             return None
@@ -1346,6 +1664,8 @@ class Session:
                 changed = True
             if "name_blob" not in meta and meta.get("owner") == self.name:
                 self._write_group_meta(gid, meta, meta["name"])  # encrypt it
+            if meta.get("deleted_at") is None:
+                self._ensure_member_record(gid)
             deleted = meta.get("deleted_at")
             if isinstance(deleted, (int, float)) and group.get("deleted_at") != deleted:
                 group["deleted_at"] = deleted
@@ -1537,6 +1857,10 @@ class Session:
             key: Optional[bytes] = self._conv(kind, target)[1]
         except StoreError:
             key = None  # e.g. a contact who has not upgraded yet
+        keys = [key] if key is not None else []
+        if kind == "grp" and key is not None:
+            # PAF-024: what was sent before a key change opens with an old key
+            keys = [crypto.group_message_key(k, target) for k in self._group_keys(target)]
         legacy_key = None
         out: Dict[str, dict] = {}
         for fname in filenames:
@@ -1546,8 +1870,8 @@ class Session:
                     wrapper = json.loads(fh.read())
                 version = wrapper.get("v")
                 blob = crypto.b64d(wrapper["blob"])
-                if version == crypto.FORMAT and key is not None:
-                    plain = crypto.sym_decrypt(key, blob, aad)
+                if version == crypto.FORMAT and keys:
+                    plain = _open_any(keys, blob, aad)
                 elif version is None:
                     if legacy_key is None:
                         legacy_key = self._legacy_key(kind, target)

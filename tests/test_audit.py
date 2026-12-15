@@ -131,11 +131,11 @@ class EventsTest(AuditCase):
         self.alice.remove_group_member(gid, "alice")
         self.assertEqual(self.events()[2:], [
             "group_created", "invite_sent", "invite_accepted", "reply_accepted",
-            "group_renamed", "group_member_removed", "removed_from_group",
-            "group_deleted", "group_left",
+            "group_renamed", "group_member_removed", "group_rekeyed",
+            "removed_from_group", "group_deleted", "group_left",
         ])
         text = "\n".join(self.lines())
-        self.assertEqual(text.count(f"group={gid}"), 9)
+        self.assertEqual(text.count(f"group={gid}"), 10)
         # Nothing secret: no passphrase, group name, group key or message.
         for secret in ("alice-secret-pw", "bob-secret-pw", "secret plans",
                        "launch codes", group_key):

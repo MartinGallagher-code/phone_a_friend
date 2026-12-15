@@ -17,6 +17,7 @@ database and no server process. The layout:
      dm/<hidden>/<ts>-<rand>.json   direct messages, pair-key encrypted
      groups/<gid>/meta.json         group metadata, name encrypted
      groups/<gid>/msgs/<...>.json   group messages, group-key encrypted
+     groups/<gid>/msgs/<...>.member a member's record, group-key encrypted
      beacons/<name>.<device>.json   presence, typing and read receipts
 
 ``users/``, ``invites/``, ``replies/``, ``dm/`` and ``groups/`` are made
@@ -37,6 +38,16 @@ encrypted (``"name_blob"``: AES-256-GCM under a key derived from the group
 key), so only members can read the name. A ``meta.json`` written before 1.2
 has its name in the clear; the owner's client encrypts it the next time it
 runs.
+
+Since 2.4 each member's client keeps a record in the group's ``msgs/``, a
+``.member`` file holding its user's name, encrypted under a key derived from
+the group key, and owned by that user's account: the group's member list,
+which a key change is sent to (:doc:`security`, *Changing a group's key*).
+Clients before 2.4 read only ``.json`` files there, so they pass these by.
+Each record is written once per group key, so a group whose key has changed
+holds one per member for each key they have held. ``identity.json`` also
+lists what its user's client can do, ``"features"``: ``"group-rekey"`` from
+2.4.
 
 **Renaming and deleting a group** (PAF-004). Only the owner may, and the
 filesystem agrees: the group directory and its ``meta.json`` belong to them.

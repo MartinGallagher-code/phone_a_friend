@@ -64,9 +64,12 @@ USERS                 │ 09:01 bob: the noodle place on fifth
 * **Unfriend and remove** — stop chatting with a contact (`/unfriend`); a
   future invite rebuilds the friendship and the previous chat becomes
   readable again. Any group member can remove another member (`/gremove`),
-  mirroring invites; removing yourself leaves the group. Removal is
-  cooperative: the removed client discards its keys when it sees the notice
-  (the group key is not rotated).
+  mirroring invites; removing yourself leaves the group. Since 2.4 the
+  group then gets a new key, sent to everyone still in it, so a removed
+  member who kept the old key cannot read what is written next; history
+  stays readable. If a member's paf is older than 2.4 the key is left as it
+  was, and you are told why. See
+  [Changing a group's key](https://phone-a-friend.readthedocs.io/en/latest/security.html#changing-a-group-s-key).
 * **Presence, typing and read receipts** — the left pane marks contacts who
   are active (`•`) or idle (`◦`), the conversation shows "bob is typing..."
   and "✓ read by bob" under your newest message. Each client keeps one small,
@@ -150,7 +153,8 @@ USERS                 │ 09:01 bob: the noodle place on fifth
   can write as any member of it); a user's *first* key, which is taken from
   their `identity.json` on trust, so compare safety numbers for anyone who
   matters; traffic analysis (filenames reveal timing; file ownership and
-  counts are visible, below); and revoking group keys. See
+  counts are visible, below); and cutting a removed member off from a group
+  that still has a member on paf older than 2.4. See
   [What is authenticated](https://phone-a-friend.readthedocs.io/en/latest/security.html#what-is-authenticated).
 * **Found a vulnerability?** Report it privately, not in a public issue:
   [SECURITY.md](https://github.com/MartinGallagher-code/phone_a_friend/blob/main/SECURITY.md)
@@ -433,6 +437,7 @@ publishes, so these checks hold from 2.1.2 on.
   dm/<hidden>/<ts>-<rand>.json   direct messages, pair-key encrypted
   groups/<gid>/meta.json         public group metadata
   groups/<gid>/msgs/<...>.json   group messages, group-key encrypted
+  groups/<gid>/msgs/<...>.member a member's record, group-key encrypted
 ```
 
 ## License
