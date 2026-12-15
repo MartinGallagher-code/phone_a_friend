@@ -160,6 +160,10 @@ version says where it is written.
 
 The board: https://claude.ai/artifact/HrB3RpVpqGGQS7UZgZsMJm
 
+The owner allows writes to the board's database without asking:
+`.claude/settings.json` allows `db_write_files`, `db_write` and
+`db_str_replace` (PAF-038), so sync the board as part of the work.
+
 ## Bundling this repo
 
 When packing this repository into a text bundle for handover, use the

@@ -56,6 +56,9 @@ Every message is signed by its sender (PAF-025).
   writer holds the conversation's key. Upgrade every device: an older paf's
   messages from a user who signs are refused. Older clients read signed
   messages as before.
+- `.claude/settings.json` lets Claude Code write the ticket board's
+  database (`db_write_files`, `db_write`, `db_str_replace`) without asking,
+  at the owner's request (PAF-038).
 - The website no longer says paf has no key rotation (groups have had it
   since 2.4.0), and its table of protections lists message signatures.
 
