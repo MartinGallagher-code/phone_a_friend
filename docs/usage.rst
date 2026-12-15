@@ -138,6 +138,7 @@ prompt):
 .. code-block:: bash
 
    paf -d /srv/paf -u alice register
+   paf -d /srv/paf -u alice passphrase          # change it: the old one, then the new
    paf -d /srv/paf -u alice invite bob            # chat invite
    paf -d /srv/paf -u bob   invites               # list incoming
    paf -d /srv/paf -u bob   accept --from alice

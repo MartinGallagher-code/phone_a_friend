@@ -33,6 +33,17 @@ ENVIRONMENT = [
      "The passphrase, if --passphrase is not given; otherwise paf asks for "
      "it. Other processes of the same user can read a process's "
      "environment: prefer the prompt."),
+    ("PAF_NEW_PASSPHRASE",
+     "The new passphrase for paf passphrase; otherwise paf asks for it "
+     "twice. The same caution as PAF_PASSPHRASE applies."),
+    ("PAF_PASSPHRASE_MIN",
+     "The least length of a new passphrase, 15 to 128; 15 if not set, and "
+     "never lower. A site sets it for every user, in /etc/profile.d say."),
+    ("PAF_PASSPHRASE_BLOCKLIST",
+     "A file of passphrases to refuse, one to a line, such as a list of "
+     "leaked ones, on top of paf's own short list. Compared ignoring case, "
+     "spaces and punctuation. If it cannot be read, every new passphrase "
+     "is refused."),
     ("PAF_AUDIT",
      "Where the audit log goes: syslog (the default; facility authpriv, "
      "so /var/log/secure on RHEL), file:PATH, or off."),

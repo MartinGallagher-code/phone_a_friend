@@ -11,6 +11,32 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.13.0 — 2026-12-15
+
+### Added
+
+- Passphrase rules (PAF-043, NIST SP 800-53 IA-5): a new passphrase needs
+  at least 15 characters, and paf refuses one that repeats too few
+  characters, is a run of letters, digits or keys, is mostly the user's
+  name or this program's, or is on a short list of common ones, as
+  SP 800-63B asks. There are no composition rules. They apply to
+  `paf register`, `paf passphrase`, `paf card remove` and a card's
+  recovery passphrase; passphrases set before keep working.
+- `paf passphrase` changes a passphrase (`$PAF_NEW_PASSPHRASE` gives the
+  new one, for scripts). A device still logged in with the old one must
+  log in again before it saves. The audit log records
+  `passphrase_changed`.
+- `PAF_PASSPHRASE_MIN` raises the minimum length (never below 15), and
+  `PAF_PASSPHRASE_BLOCKLIST` names a site's own list of passphrases to
+  refuse, such as leaked ones. A list that cannot be read refuses every
+  new passphrase.
+
+### Changed
+
+- The SP 800-53 mapping marks IA-5 met.
+- CI's smoke tests, `tools/rpm_smoke.sh` and `tools/stig_smoke.sh`
+  register with passphrases that meet the rules.
+
 ## 2.12.2 — 2026-12-15
 
 ### Added

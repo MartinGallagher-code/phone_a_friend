@@ -30,7 +30,7 @@ for mode in off on; do
     rm -rf /srv/paf/* /srv/paf/.[!.]* 2> /dev/null || true
     E="PAF_DIR=/srv/paf PAF_AUDIT=off PAF_FIPS_WARNING=0"
     if [ "$mode" = on ]; then E="$E OPENSSL_FORCE_FIPS_MODE=1"; fi
-    as() { su - "$1" -c "env $E paf -u $1 --passphrase pw-$1 ${*:2}"; }
+    as() { su - "$1" -c "env $E paf -u $1 --passphrase '$1 tangerine kettle orbit' ${*:2}"; }
     as alice register
     as bob register
     as alice invite bob

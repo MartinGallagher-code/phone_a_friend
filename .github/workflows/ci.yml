@@ -42,14 +42,14 @@ jobs:
         run: |
           D="$(mktemp -d)"
           # PAF-023: outside FIPS mode, PAF_FIPS_REQUIRED=1 refuses with status 3.
-          rc=0; PAF_FIPS_REQUIRED=1 paf -d "$D" -u alice --passphrase pw-a register || rc=$?
+          rc=0; PAF_FIPS_REQUIRED=1 paf -d "$D" -u alice --passphrase "alpine marmot drizzle" register || rc=$?
           test "$rc" -eq 3
-          paf -d "$D" -u alice --passphrase pw-a register
-          paf -d "$D" -u bob   --passphrase pw-b register
-          paf -d "$D" -u alice --passphrase pw-a invite bob
-          paf -d "$D" -u bob   --passphrase pw-b accept --from alice
-          paf -d "$D" -u alice --passphrase pw-a send --to bob "hello"
-          paf -d "$D" -u bob   --passphrase pw-b read --to alice | grep -q "hello"
+          paf -d "$D" -u alice --passphrase "alpine marmot drizzle" register
+          paf -d "$D" -u bob   --passphrase "brass lantern oyster" register
+          paf -d "$D" -u alice --passphrase "alpine marmot drizzle" invite bob
+          paf -d "$D" -u bob   --passphrase "brass lantern oyster" accept --from alice
+          paf -d "$D" -u alice --passphrase "alpine marmot drizzle" send --to bob "hello"
+          paf -d "$D" -u bob   --passphrase "brass lantern oyster" read --to alice | grep -q "hello"
           ! grep -r "hello" "$D" --include="*.json" -l | grep -q . || exit 1
 
   fips:
@@ -78,13 +78,13 @@ jobs:
         run: |
           D="$(mktemp -d)"
           paf() { python3 -m phone_a_friend "$@"; }
-          paf -d "$D" -u alice --passphrase pw-a register 2> err.txt
+          paf -d "$D" -u alice --passphrase "alpine marmot drizzle" register 2> err.txt
           ! grep -q "FIPS" err.txt
-          paf -d "$D" -u bob   --passphrase pw-b register
-          paf -d "$D" -u alice --passphrase pw-a invite bob
-          paf -d "$D" -u bob   --passphrase pw-b accept --from alice
-          paf -d "$D" -u alice --passphrase pw-a send --to bob "hello"
-          paf -d "$D" -u bob   --passphrase pw-b read --to alice | grep -q "hello"
+          paf -d "$D" -u bob   --passphrase "brass lantern oyster" register
+          paf -d "$D" -u alice --passphrase "alpine marmot drizzle" invite bob
+          paf -d "$D" -u bob   --passphrase "brass lantern oyster" accept --from alice
+          paf -d "$D" -u alice --passphrase "alpine marmot drizzle" send --to bob "hello"
+          paf -d "$D" -u bob   --passphrase "brass lantern oyster" read --to alice | grep -q "hello"
           ! grep -r "hello" "$D" --include="*.json" -l | grep -q . || exit 1
 
   pyz:
@@ -134,12 +134,12 @@ jobs:
               cd ~ && D=\$(mktemp -d) && P='python3 paf.pyz -d '\$D
               python3 paf.pyz --help > /dev/null
               python3 paf.pyz --version | tail -1
-              \$P -u alice --passphrase pw-a register
-              \$P -u bob   --passphrase pw-b register
-              \$P -u alice --passphrase pw-a invite bob
-              \$P -u bob   --passphrase pw-b accept --from alice
-              \$P -u alice --passphrase pw-a send --to bob hello
-              \$P -u bob   --passphrase pw-b read --to alice | grep -q hello
+              \$P -u alice --passphrase 'alpine marmot drizzle' register
+              \$P -u bob   --passphrase 'brass lantern oyster' register
+              \$P -u alice --passphrase 'alpine marmot drizzle' invite bob
+              \$P -u bob   --passphrase 'brass lantern oyster' accept --from alice
+              \$P -u alice --passphrase 'alpine marmot drizzle' send --to bob hello
+              \$P -u bob   --passphrase 'brass lantern oyster' read --to alice | grep -q hello
             "
           done
       - name: Without python3-cryptography it names the package and exits 1

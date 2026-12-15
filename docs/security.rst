@@ -138,6 +138,41 @@ ignores the ``"auth"`` field and the new config keys, and keeps them when it
 saves). Only forged files are newly refused, and the unsigned notices of a
 2.0 client, as described above.
 
+Passphrases
+-----------
+
+Without a smart card, the passphrase is all that protects ``config.enc``,
+and anyone who can read the file, root included, can guess at it offline
+(below). From 2.13.0 a new passphrase must meet the rules of NIST
+SP 800-63B (PAF-043), wherever it is set: ``paf register``,
+``paf passphrase``, ``paf card remove`` and a card's recovery passphrase.
+
+* **At least 15 characters**, the SP 800-63B-4 floor where a passphrase is
+  the only factor, and at most 128. A site can raise the minimum with
+  ``PAF_PASSPHRASE_MIN``, never lower it. A few unrelated words make a long
+  passphrase that is easy to remember.
+* **No composition rules**: no demand for a digit or a symbol, which
+  SP 800-63B advises against.
+* **Not predictable**: paf refuses one that repeats too few characters, is
+  a run of letters, digits or keys (``abcdef…``, ``qwerty…``), is mostly
+  the user's name or this program's, or is on a short list of long
+  passphrases that are common anyway. ``PAF_PASSPHRASE_BLOCKLIST`` adds a
+  site's own list, of leaked passwords say; one that cannot be read
+  refuses every new passphrase rather than being skipped.
+
+Characters are counted after Unicode NFKC normalisation, and the lists are
+compared ignoring case, spaces and punctuation. A passphrase set before
+2.13.0 still opens its account; ``paf passphrase`` changes it, and the
+audit log records ``passphrase_changed``. A device still logged in with
+the old one must log in again before it saves. Changing a passphrase does
+not help if ``config.enc`` was copied first: the copy still opens with the
+old one (:doc:`administration`, *When a key is compromised*).
+
+These rules are kept by the client, and paf has no server: a user who runs
+a changed paf can set any passphrase they like, as they could choose to
+write it down. They hold for everyone who runs paf as it is shipped.
+
+
 What the filesystem cannot stop
 -------------------------------
 

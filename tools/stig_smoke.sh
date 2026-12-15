@@ -43,7 +43,7 @@ chmod 644 /srv/paf/banner.json
 as() {  # as USER COMMAND...: in USER's login shell, with their passphrase
     local u=$1
     shift
-    su - "$u" -c "export PAF_PASSPHRASE=pw-$u; set -e; $*"
+    su - "$u" -c "export PAF_PASSPHRASE='$u tangerine kettle orbit'; set -e; $*"
 }
 
 test "$(as alice umask)" = 0077

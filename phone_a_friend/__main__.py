@@ -16,6 +16,7 @@ import sys
 import time
 
 from . import __copyright__, __version__, audit, crypto
+from . import passphrase as passphrase_rules
 from .card import Card, CardError
 from .store import SharedDir, Session, StoreError, sender_label
 
@@ -118,6 +119,14 @@ def _new_passphrase(what: str, confirm: bool = True) -> str:
     return pw
 
 
+def _checked(passphrase: str, user: str) -> str:
+    """``passphrase``, if it meets the rules for a new one (PAF-043)."""
+    why = passphrase_rules.problem(passphrase, user)
+    if why:
+        raise StoreError(why)
+    return passphrase
+
+
 def _pin(token: str) -> str:
     """A card's PIN: ``$PAF_PIN``, else asked for."""
     return os.environ.get("PAF_PIN") or getpass.getpass(f"PIN for {token}: ")
@@ -149,7 +158,8 @@ def _open_session(args) -> Session:
     answer = input(f"user '{user}' not found - register? [y/N] ")
     if not answer.strip().lower().startswith("y"):
         sys.exit(1)
-    return Session.register(shared, user, _passphrase(args, confirm=True))
+    return Session.register(shared, user,
+                            _checked(_passphrase(args, confirm=True), user))
 
 
 def _open_session_synced(args) -> Session:
@@ -173,7 +183,7 @@ def cmd_register(args) -> None:
     user = args.user or os.environ.get("PAF_USER")
     if not user:
         raise StoreError("specify --user (or set PAF_USER)")
-    Session.register(shared, user, _passphrase(args, confirm=True))
+    Session.register(shared, user, _checked(_passphrase(args, confirm=True), user))
     print(f"registered {user}")
 
 
@@ -403,6 +413,20 @@ def cmd_forward_secrecy(args) -> None:
               + ", ".join("#" + n for n in owned))
 
 
+def cmd_passphrase(args) -> None:
+    shared = _shared_dir(args)
+    user = args.user or os.environ.get("PAF_USER")
+    if not user:
+        raise StoreError("specify --user (or set PAF_USER)")
+    if Session.card_lock(shared, user) is not None:
+        raise StoreError("a smart card locks this account, not a passphrase: "
+                         "paf card remove goes back to one")
+    s = _login(args, shared, user)
+    new = os.environ.get("PAF_NEW_PASSPHRASE") or _new_passphrase("new passphrase")
+    s.change_passphrase(_checked(new, user))
+    print(f"{user}'s passphrase is changed; log in again on any other device")
+
+
 def cmd_status(args) -> None:
     s = _open_session_synced(args)
     print(f"user: {s.name}")
@@ -473,7 +497,7 @@ def cmd_card(args) -> None:
         return
     if args.action == "remove":
         s = _login(args, shared, user)
-        s.use_passphrase(_new_passphrase("new passphrase"))
+        s.use_passphrase(_checked(_new_passphrase("new passphrase"), user))
         print(f"{user} is unlocked by a passphrase again")
         return
     if args.with_recovery == args.without_recovery:
@@ -484,7 +508,8 @@ def cmd_card(args) -> None:
     card = Card(_pin)
     try:
         key = card.choose(args.key, args.token)
-        recovery = _new_passphrase("recovery passphrase") if args.with_recovery else None
+        recovery = (_checked(_new_passphrase("recovery passphrase"), user)
+                    if args.with_recovery else None)
         s.use_card(card, key, recovery)
     finally:
         card.close()
@@ -575,6 +600,11 @@ def build_parser() -> argparse.ArgumentParser:
         "yours (every device you use must run paf 2.11 or later)",
     )
     p.add_argument("state", nargs="?", choices=["on", "off"])
+    sub.add_parser(
+        "passphrase",
+        help="change your passphrase: the old one, then the new one twice "
+        "($PAF_NEW_PASSPHRASE gives it, for scripts)",
+    )
     p = sub.add_parser(
         "card",
         help="lock your account with a smart card (PIV or CAC) instead of "
@@ -619,6 +649,7 @@ def main(argv=None) -> None:
         "search": cmd_search,
         "card": cmd_card,
         "forward-secrecy": cmd_forward_secrecy,
+        "passphrase": cmd_passphrase,
     }
     problem = audit.problem()
     if problem:

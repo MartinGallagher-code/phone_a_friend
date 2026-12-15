@@ -65,16 +65,16 @@ class PyzTest(unittest.TestCase):
         d = os.path.join(self.tmp, "shared")
         os.makedirs(d, exist_ok=True)
         steps = [
-            ("alice", "pw-a", ["register"]),
-            ("bob", "pw-b", ["register"]),
-            ("alice", "pw-a", ["invite", "bob"]),
-            ("bob", "pw-b", ["accept", "--from", "alice"]),
-            ("alice", "pw-a", ["send", "--to", "bob", "hello from a zip"]),
+            ("alice", "alpine marmot drizzle", ["register"]),
+            ("bob", "brass lantern oyster", ["register"]),
+            ("alice", "alpine marmot drizzle", ["invite", "bob"]),
+            ("bob", "brass lantern oyster", ["accept", "--from", "alice"]),
+            ("alice", "alpine marmot drizzle", ["send", "--to", "bob", "hello from a zip"]),
         ]
         for user, pw, argv in steps:
             out = self.paf("-d", d, "-u", user, "--passphrase", pw, *argv)
             self.assertEqual(out.returncode, 0, out.stderr)
-        out = self.paf("-d", d, "-u", "bob", "--passphrase", "pw-b", "read",
+        out = self.paf("-d", d, "-u", "bob", "--passphrase", "brass lantern oyster", "read",
                        "--to", "alice")
         self.assertIn("[alice] hello from a zip", out.stdout)
 

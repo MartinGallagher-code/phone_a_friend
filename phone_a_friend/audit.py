@@ -43,6 +43,8 @@ EVENTS = {
     "card_added": "the user locked their account with a smart card key, "
     "with or without a recovery passphrase",
     "card_removed": "the user went back to a passphrase from a smart card",
+    "passphrase_changed": "the user changed the passphrase that locks their "
+    "account",
     "identity_on_card": "the user made a key on their smart card their "
     "identity key (key); contacts see a key change",
     "identity_replaced": "the user, logged in with the recovery passphrase, "

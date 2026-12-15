@@ -210,7 +210,7 @@ class CliTest(AuditCase):
     def test_a_log_that_cannot_be_written_is_said_once(self):
         share = os.path.join(self.tmp, "share")
         os.mkdir(share)
-        argv = ["-d", share, "-u", "alice", "--passphrase", "pw", "register"]
+        argv = ["-d", share, "-u", "alice", "--passphrase", "tangerine kettle orbit", "register"]
         bad = "file:" + os.path.join(self.tmp, "no", "such", "dir", "log")
         code, out, err = self.run_main(argv, {"PAF_AUDIT": bad})
         self.assertEqual(code, 0)

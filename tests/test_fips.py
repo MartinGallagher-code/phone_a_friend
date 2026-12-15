@@ -605,7 +605,7 @@ class FipsWarningTest(unittest.TestCase):
     def test_warns_but_runs_when_not_in_fips_mode(self):
         tmp = tempfile.mkdtemp(prefix="paf-test-")
         self.addCleanup(shutil.rmtree, tmp, True)
-        argv = ["-d", tmp, "-u", "alice", "--passphrase", "pw", "register"]
+        argv = ["-d", tmp, "-u", "alice", "--passphrase", "tangerine kettle orbit", "register"]
         os.environ.pop("PAF_FIPS_WARNING", None)
         out, err = self.run_main(argv, fips=False)
         self.assertIn("registered alice", out)
@@ -642,7 +642,7 @@ class FipsWarningTest(unittest.TestCase):
         tmp = tempfile.mkdtemp(prefix="paf-test-")
         self.addCleanup(shutil.rmtree, tmp, True)
         target = os.path.join(tmp, "share")
-        argv = ["-d", target, "-u", "alice", "--passphrase", "pw", "register"]
+        argv = ["-d", target, "-u", "alice", "--passphrase", "tangerine kettle orbit", "register"]
         for env in ({"PAF_FIPS_REQUIRED": "1"},
                     {"PAF_FIPS_REQUIRED": "1", "PAF_FIPS_WARNING": "0"}):
             code, out, err = self.run_code(argv, False, env)
@@ -660,7 +660,7 @@ class FipsWarningTest(unittest.TestCase):
     def test_required_runs_in_fips_mode(self):
         tmp = tempfile.mkdtemp(prefix="paf-test-")
         self.addCleanup(shutil.rmtree, tmp, True)
-        argv = ["-d", tmp, "-u", "alice", "--passphrase", "pw", "register"]
+        argv = ["-d", tmp, "-u", "alice", "--passphrase", "tangerine kettle orbit", "register"]
         code, out, err = self.run_code(argv, True, {"PAF_FIPS_REQUIRED": "1"})
         self.assertEqual(code, 0)
         self.assertIn("registered alice", out)
@@ -669,7 +669,7 @@ class FipsWarningTest(unittest.TestCase):
     def test_required_other_values_only_warn(self):
         tmp = tempfile.mkdtemp(prefix="paf-test-")
         self.addCleanup(shutil.rmtree, tmp, True)
-        argv = ["-d", tmp, "-u", "alice", "--passphrase", "pw", "register"]
+        argv = ["-d", tmp, "-u", "alice", "--passphrase", "tangerine kettle orbit", "register"]
         os.environ.pop("PAF_FIPS_WARNING", None)
         code, out, err = self.run_code(argv, False, {"PAF_FIPS_REQUIRED": "0"})
         self.assertEqual(code, 0)
@@ -689,7 +689,7 @@ class TuiFipsTest(unittest.TestCase):
 
         tmp = tempfile.mkdtemp(prefix="paf-test-")
         self.addCleanup(shutil.rmtree, tmp, True)
-        s = Session.register(SharedDir(tmp), "alice", "pw")
+        s = Session.register(SharedDir(tmp), "alice", "tangerine kettle orbit")
         with mock.patch.object(crypto, "fips_enabled", return_value=False):
             self.assertIn("not in FIPS mode", tui.App(s).status)
         with mock.patch.object(crypto, "fips_enabled", return_value=True):
