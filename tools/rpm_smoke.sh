@@ -17,7 +17,7 @@ rpm -qR phoneafriend | grep cryptography | while read -r dep _; do rpm -q --what
 command -v paf
 paf --version
 man -w paf
-MANWIDTH=80 man paf 2>/dev/null | col -b | grep -q 'encrypted chat over a shared directory'
+MANWIDTH=80 man paf 2>/dev/null | col -b | grep 'encrypted chat over a shared directory' > /dev/null
 
 groupadd -f chatters
 for u in alice bob; do id "$u" > /dev/null 2>&1 || useradd -m -G chatters "$u"; done
@@ -36,7 +36,7 @@ for mode in off on; do
     as alice invite bob
     as bob accept --from alice
     as alice send --to bob "'hello over rpm'"
-    as bob read --to alice | grep -q 'hello over rpm'
+    as bob read --to alice | grep 'hello over rpm' > /dev/null
     if grep -rl 'hello over rpm' /srv/paf; then
         echo "plaintext found in the shared directory" >&2
         exit 1
