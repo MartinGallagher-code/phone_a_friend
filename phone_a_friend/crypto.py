@@ -29,6 +29,9 @@ OpenSSL that the ``cryptography`` package is bound to:
   group key, still cannot write as another member. The signing key is a
   key pair of its own, never the key-agreement key (SP 800-57 Part 1: one
   key, one purpose).
+* With forward secrecy on for both (PAF-026), a direct message's key also
+  takes in the ECDH secret of the two users' keys for the week (P-256,
+  SP 800-56A), which each deletes two weeks after the week ends.
 * A pair's safety number, which two people compare to verify each other's
   keys, is SHA-256 (FIPS 180-4) over both public keys.
 * The per-user config file is encrypted with a key derived from the user's
@@ -311,6 +314,16 @@ def unseal(priv: ec.EllipticCurvePrivateKey, blob: bytes) -> bytes:
 
 
 # ------------------------------------------------------------- pair-wise DM
+
+def epoch_message_key(pair: bytes, my_epoch: ec.EllipticCurvePrivateKey,
+                      their_epoch: bytes) -> bytes:
+    """A forward-secret direct message's key (PAF-026): the pair's static
+    key and the ECDH secret of the two users' keys for the week, so that
+    once both week keys are deleted, the static keys open nothing."""
+    mine = public_key_bytes(my_epoch)
+    lo, hi = sorted([mine, their_epoch])
+    return hkdf(pair + _ecdh(my_epoch, their_epoch), b"paf-dm-fs-v1|" + lo + hi)
+
 
 def pair_key(my_priv: ec.EllipticCurvePrivateKey, their_pub: bytes) -> bytes:
     """Conversation key both parties can derive from their own private key

@@ -57,6 +57,10 @@ FILES = [
     ("$PAF_DIR/users/NAME/config.enc",
      "NAME's private keys, contacts and groups, encrypted with a key made "
      "from the passphrase, or one a smart card unwraps."),
+    ("$PAF_DIR/users/NAME/epochs.json",
+     "NAME's public week keys for forward secrecy, signed."),
+    ("$PAF_DIR/users/NAME/history/",
+     "NAME's kept copies of forward-secret messages, encrypted; NAME's alone."),
     ("$PAF_DIR/banner.json",
      "An optional classification banner, shown on every screen; owned by "
      "root or the directory's owner."),

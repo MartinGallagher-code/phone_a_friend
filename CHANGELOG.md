@@ -11,6 +11,35 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.10.0 — 2026-12-15
+
+### Added
+
+- Forward secrecy for direct messages (PAF-026), opt-in. `paf
+  forward-secrecy on` gives a user a P-256 key for each week, made 8 weeks
+  ahead and published, signed, in `users/NAME/epochs.json`. A direct
+  message between two users who both turned it on is encrypted with a key
+  that also takes in their two week keys, and each week key is deleted 2
+  weeks after its week ends, at the next log-in. Once both are gone, no key
+  either user holds opens the message file.
+- The history: before a week key is deleted, and when a forward-secret
+  message is sent or first read, a copy goes into `users/NAME/history/`,
+  encrypted under a key in `config.enc` that is never deleted, so the user
+  keeps reading their own chats.
+- `paf forward-secrecy [on|off]` shows which chats are forward secret, and
+  `paf status` marks them. The audit log records `forward_secrecy` and
+  `epoch_keys_deleted`.
+- `docs/forward-secrecy.rst` describes it, and what it does and does not
+  protect. The SP 800-53 report's SC-12 row says so.
+
+### Not changed
+
+- It is off until a user turns it on, and used only between two users who
+  both did, so no paf older than 2.10 is sent anything it cannot read. A
+  user turns it on once every device they log in from runs 2.10: an older
+  one shows nothing for a forward-secret message. Group messages are not
+  forward secret.
+
 ## 2.9.0 — 2026-12-15
 
 ### Added

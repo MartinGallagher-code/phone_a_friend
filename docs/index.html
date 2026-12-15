@@ -978,9 +978,11 @@ footer li { margin: 0; }
         <h3>What it does not protect</h3>
         <p>Read this before trusting it with anything serious.</p>
         <ul>
-          <li><strong>No forward secrecy.</strong> If your
-            private key leaks, every message to or from you can be read, past
-            ones included.</li>
+          <li><strong>Forward secrecy only if you both turn it on.</strong>
+            Unless you and the other person both run
+            <code>paf forward-secrecy on</code>, and in groups always, a leaked
+            private key opens every message to or from you, past ones
+            included.</li>
           <li><strong>A message from paf before 2.5 proves only that its writer
             holds the conversation's key.</strong> Since 2.5 every message is
             signed by its sender, and one that claims another sender, or leaves
@@ -1215,6 +1217,7 @@ PAF_DIR=/srv/paf paf      # the same</code></pre></div>
             <tr><td><code>paf search</code></td><td>print every message containing all the words</td></tr>
             <tr><td><code>paf presence</code></td><td>show contacts' presence; <code>on</code> or <code>off</code>: share yours (on by default)</td></tr>
             <tr><td><code>paf migrate</code></td><td>re-encrypt your 0.x messages with the FIPS algorithms</td></tr>
+            <tr><td><code>paf forward-secrecy</code></td><td>show which chats are forward secret; <code>on</code> or <code>off</code>: turn it on for yours, once every device you use runs 2.10</td></tr>
             <tr><td><code>paf card</code></td><td>lock your account with a smart card (PIV or CAC) instead of a passphrase: <code>keys</code>, <code>add</code>, <code>status</code>, <code>remove</code></td></tr>
           </tbody>
         </table></div>
