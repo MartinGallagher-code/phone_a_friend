@@ -144,6 +144,9 @@ USERS                 │ 09:01 bob: the noodle place on fifth
   matters; traffic analysis (filenames reveal timing; file ownership and
   counts are visible, below); and revoking group keys. See
   [What is authenticated](https://phone-a-friend.readthedocs.io/en/latest/security.html#what-is-authenticated).
+* **Found a vulnerability?** Report it privately, not in a public issue:
+  [SECURITY.md](https://github.com/MartinGallagher-code/phone_a_friend/blob/main/SECURITY.md)
+  says how, what is in scope, and which versions get fixes.
 
 ### What a directory listing still shows
 

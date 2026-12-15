@@ -11,6 +11,21 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.1.8 — 2026-12-15
+
+A security policy (PAF-032). Nothing paf does changes.
+
+### Added
+
+- **`SECURITY.md`**: how to report a vulnerability privately, through
+  GitHub private vulnerability reporting; what happens next and how
+  quickly (an answer within 5 working days, a decision within 14, a fix
+  within 90); which versions get fixes (the newest 2.1); what is in scope
+  and what the security model already leaves out; and a safe harbour for
+  research in good faith. README.md, `docs/security.rst` (*Reporting a
+  vulnerability*) and the website's Security section link to it, and the
+  sdist carries it.
+
 ## 2.1.7 — 2026-12-12
 
 Fixes for what writing the book (PAF-016) turned up (PAF-017). 2.1.6 is the
