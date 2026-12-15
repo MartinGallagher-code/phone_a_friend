@@ -4,6 +4,9 @@
 Security model
 ==============
 
+For an agency's System Security Plan, :doc:`sp800-53` maps what follows to
+the NIST SP 800-53 Rev. 5 controls.
+
 * Access control is layered: the filesystem permissions of the shared
   directory decide *who can see the files at all*; encryption decides *who
   can read the messages*.

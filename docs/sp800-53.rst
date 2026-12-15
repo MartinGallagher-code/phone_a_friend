@@ -1,0 +1,344 @@
+.. SPDX-License-Identifier: GPL-3.0-or-later
+.. SPDX-FileCopyrightText: 2026 Martin J. Gallagher
+
+NIST SP 800-53 control mapping
+==============================
+
+An agency that runs paf needs an Authority to Operate, and its System
+Security Plan has to say how each control is met. This page maps the
+controls of NIST SP 800-53 Rev. 5 that paf touches, in six families (AC,
+AU, CM, IA, SC and SI), to what paf does, so that the text can be lifted
+into an SSP. It describes paf 2.5. It is not an assessment: the agency's
+assessor decides what is satisfied, and the controls not listed here are
+the host's and the agency's alone.
+
+Each control says who meets it:
+
+* **paf**: paf itself does what the control asks, as described and as the
+  page or code named shows.
+* **host**: the operating system, the filesystem or the site's procedures
+  must do it; paf relies on them, and says how.
+* **not met**: neither paf nor any setting of it does it today. Where a
+  ticket is open for it, the ticket is named.
+
+Many are **paf and host**: paf does a part, and the rest is the host's.
+paf has no server, so there is no paf system to administer apart from the
+hosts that run the client and the shared directory they write to
+(:doc:`storage`); every control below is met on those hosts or not at all.
+
+Access control (AC)
+-------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 12 14 74
+
+   * - Control
+     - Who
+     - How
+   * - AC-2 Account management
+     - host
+     - paf accounts are self-service: anyone who can write to the shared
+       directory can register a name (``paf register``). Who can do that is
+       the host's Unix accounts and the directory's group and mode, which
+       the agency manages (create, disable and remove a person by their
+       Unix account and group membership). paf keeps no list of accounts
+       beyond ``users/`` and has no administrator. On a multi-user system a
+       paf name is tied to the Unix account that registered it: an invite
+       or reply in its name is honoured only if that account owns the file
+       (:doc:`security`, *What is authenticated*).
+   * - AC-3 Access enforcement
+     - paf and host
+     - The host decides who can see the files at all (the shared
+       directory's permissions); paf decides who can read a message: each
+       is encrypted end to end to the people in its chat or group, with
+       AES-256-GCM under keys only they hold (:doc:`security`). A user's
+       ``config.enc`` is mode 0600 and encrypted under their passphrase.
+   * - AC-6 Least privilege
+     - paf
+     - paf runs as the user who starts it, with no setuid bit, no root
+       step, no daemon and no network listener. It needs write access only
+       to the shared directory.
+   * - AC-7 Unsuccessful logon attempts
+     - not met
+     - A failed log-in is logged (``login_failed``, *Audit log*), but paf
+       does not lock an account after repeated failures: the passphrase
+       protects ``config.enc``, a file its owner can copy and attack
+       offline, so a lockout in paf would protect nothing. PBKDF2 with
+       600,000 iterations slows each guess (IA-5). Limit who can read
+       ``config.enc`` (mode 0600, the host's job) instead.
+   * - AC-8 System use notification
+     - host; not met in paf
+     - The host's log-in banner (``/etc/issue``, sshd ``Banner``) is shown
+       before anyone reaches paf. paf shows no banner of its own; a
+       classification or CUI banner is PAF-034.
+   * - AC-11, AC-12 Device lock, session termination
+     - host
+     - The TUI has no idle lock or time-out of its own. Use the terminal's
+       or the session's (``TMOUT`` for shells, a locking terminal
+       multiplexer, the screen lock). paf holds the decrypted config in
+       memory only while it runs.
+   * - AC-17 Remote access
+     - host
+     - paf makes no network connection. Remote users reach it over the
+       host's own remote access (ssh), which the host controls.
+   * - AC-21 Information sharing
+     - paf
+     - A user shares only with people they invite and who accept, or with
+       a group's members; a removed member gets no later messages, as the
+       group's key changes (:doc:`security`, *Changing a group's key*).
+
+Audit and accountability (AU)
+-----------------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 12 14 74
+
+   * - Control
+     - Who
+     - How
+   * - AU-2 Event logging
+     - paf
+     - paf logs each security event: registration, log-in and failed
+       log-in, FIPS refusal, invites and replies, removals, key changes,
+       verification, group changes, refused files and refused messages.
+       The full list is :data:`phone_a_friend.audit.EVENTS`, also in
+       :doc:`security`, *Audit log*. Messages, passphrases and keys are
+       never logged.
+   * - AU-3 Content of audit records
+     - paf and host
+     - Each line names the event, the paf user, the Unix uid, and the
+       peer, group, file and reason where there are any. The time and the
+       host name come from syslog (``PAF_AUDIT=syslog``, the default); a
+       file (``PAF_AUDIT=file:PATH``) has the time in UTC but no host
+       name.
+   * - AU-4, AU-11 Storage and retention
+     - host
+     - syslog or journald, and their rotation and retention settings.
+   * - AU-5 Response to logging failures
+     - paf and host
+     - When ``PAF_AUDIT`` names a log paf cannot write, every ``paf``
+       command, the TUI included, prints a warning on stderr as it starts,
+       and goes on; it does not stop. Alerting on a missing log is the
+       host's.
+   * - AU-6, AU-7 Review, reduction and reports
+     - host
+     - Lines are ``key=value`` with JSON-quoted values, so they can be
+       searched and forwarded (rsyslog, a SIEM). Reviewing them is the
+       agency's.
+   * - AU-8 Time stamps
+     - host
+     - syslog's time stamp, from the host's clock, which the host keeps in
+       sync (chrony).
+   * - AU-9 Protection of audit information
+     - host
+     - By default the log goes to facility ``authpriv``, which RHEL writes
+       to ``/var/log/secure``, readable only by root. A file named in
+       ``PAF_AUDIT`` is protected only by its own permissions.
+   * - AU-10 Non-repudiation
+     - paf
+     - Every message is signed with its sender's ECDSA signing key, tied to
+       their identity key (:doc:`security`, *Signed messages*): a reader
+       can show which key signed it. Older unsigned messages are marked
+       ``(unsigned)``.
+   * - AU-12 Audit record generation
+     - paf
+     - Every ``paf`` command and the TUI write the records,
+       :mod:`phone_a_friend.audit`. ``PAF_AUDIT=off`` turns them off, so a
+       site that needs them sets ``PAF_AUDIT`` for everyone (for example in
+       ``/etc/profile.d/``), knowing a user can unset it in their own
+       environment.
+
+Configuration management (CM)
+-----------------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 12 14 74
+
+   * - Control
+     - Who
+     - How
+   * - CM-2, CM-6 Baseline and configuration settings
+     - paf and host
+     - paf has three settings, all environment variables:
+       ``PAF_AUDIT`` (where the log goes), ``PAF_FIPS_REQUIRED`` (refuse to
+       run outside FIPS mode) and ``PAF_FIPS_WARNING`` (silence the
+       warning). Setting them for every user is the host's (``/etc/profile.d/``).
+       None is a lock: a user can change their own environment.
+   * - CM-7 Least functionality
+     - paf
+     - No server, no listener, no network access, no plug-ins; one
+       dependency, ``cryptography``.
+   * - CM-8 System component inventory
+     - not met
+     - Releases list their one dependency in ``pyproject.toml``, but carry
+       no SBOM yet: PAF-031.
+   * - CM-11 User-installed software
+     - host
+     - paf installs as a Python package or a single file, ``paf.pyz``, which
+       a user can run from their home directory. A site that forbids that
+       installs it centrally (an RPM is PAF-035) and controls what users
+       may run.
+   * - CM-14 Signed components
+     - not met
+     - Releases are uploaded to PyPI through trusted publishing from a
+       GitHub workflow, but the files are not signed and carry no build
+       provenance yet: PAF-031.
+
+Identification and authentication (IA)
+--------------------------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 12 14 74
+
+   * - Control
+     - Who
+     - How
+   * - IA-2 Identification and authentication (organizational users)
+     - paf and host
+     - The host authenticates the person to their Unix account; paf then
+       asks for the paf user's passphrase, which decrypts their private
+       keys. On a multi-user system, what is sent in a paf name must come
+       from the Unix account that registered it (AC-2).
+   * - IA-2(1), IA-2(2) Multi-factor authentication
+     - not met
+     - A passphrase only. Smart cards (CAC/PIV) with the key on the card
+       are PAF-022.
+   * - IA-5 Authenticator management
+     - paf; not met in part
+     - The passphrase is turned into the key that encrypts ``config.enc``
+       with PBKDF2-HMAC-SHA256, 600,000 iterations and a 128-bit random
+       salt (SP 800-132, :func:`phone_a_friend.crypto.derive_passphrase_key`).
+       paf refuses an empty passphrase but sets no length or complexity
+       rule, and has no command to change a passphrase: not met. A
+       passphrase given with ``--passphrase`` shows in the process list;
+       ``$PAF_PASSPHRASE`` does not, but stays in the environment. Both are
+       for testing; a site should not allow them in use.
+   * - IA-5(2) Public key-based authentication
+     - paf
+     - Each user's identity key (P-256 ECDH) and signing key (P-256 ECDSA)
+       are made at random by OpenSSL and kept encrypted in ``config.enc``.
+       A contact's key is pinned at first use and checked by comparing
+       safety numbers (``/verify``); a changed key is never taken without
+       that check (:doc:`security`, *Verifying a contact*).
+   * - IA-7 Cryptographic module authentication
+     - host
+     - paf does not authenticate to the cryptographic module; it uses the
+       OpenSSL that ``cryptography`` is bound to, which on RHEL 9 in FIPS
+       mode is the validated module (SC-13).
+   * - IA-8 Non-organizational users
+     - host
+     - Anyone with a Unix account and access to the directory can
+       register; who gets that is the host's.
+
+System and communications protection (SC)
+-----------------------------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 12 14 74
+
+   * - Control
+     - Who
+     - How
+   * - SC-4 Information in shared system resources
+     - paf
+     - Everything paf writes to the shared directory is encrypted except
+       each user's ``identity.json`` (their public keys and what their
+       client can do) and a group's owner and creation time; DM directory
+       names hide who talks to whom, and group names are encrypted. What a listing still shows (who
+       writes when) is set out in :doc:`security`, *What a listing still
+       shows*.
+   * - SC-8, SC-8(1) Transmission confidentiality and integrity
+     - paf
+     - Messages cross the shared directory (and any NFS or sync beneath it)
+       already encrypted and authenticated, AES-256-GCM; invites are sealed
+       to the recipient's key with ECDH (:doc:`security`). The transport
+       is not trusted.
+   * - SC-12 Cryptographic key establishment and management
+     - paf
+     - Keys are agreed with ECDH on P-256 (SP 800-56A) and derived with
+       HKDF-SHA256 (SP 800-56C); group keys are random and sealed to each
+       member, and replaced when a member is removed or leaves; each key
+       serves one purpose (SP 800-57 Part 1): the identity key only key
+       agreement, the signing key only signatures. There is no forward
+       secrecy: a leaked private key opens past messages (PAF-026).
+   * - SC-13 Cryptographic protection
+     - paf and host
+     - paf uses only FIPS-approved algorithms (:doc:`security`,
+       *Cryptographic primitives*). Whether they run inside a validated
+       module is the host's: RHEL 9 booted with ``fips=1`` and its own
+       ``python3-cryptography``, whose OpenSSL is the validated module
+       (:doc:`security`, *The FIPS boundary* and *What paf claims*).
+       ``PAF_FIPS_REQUIRED=1`` makes paf refuse to run outside FIPS mode.
+   * - SC-17 Public key infrastructure certificates
+     - not met
+     - paf uses no certificates and no CA. Keys are taken on first use and
+       verified by safety numbers; binding them to agency PKI is PAF-022.
+   * - SC-23 Session authenticity
+     - paf
+     - Each message is signed by its sender, over its conversation, file
+       name, time and text; each reply that carries no key is signed with
+       HMAC-SHA256 under the pair's ECDH secret. A message or reply that
+       does not check is refused (:doc:`security`, *What is
+       authenticated* and *Signed messages*).
+   * - SC-28, SC-28(1) Protection of information at rest
+     - paf
+     - Messages are stored encrypted (AES-256-GCM) in the shared directory;
+       private keys, contacts and group keys are stored in ``config.enc``,
+       encrypted under the passphrase key. Search reads messages into
+       memory and writes nothing.
+
+System and information integrity (SI)
+-------------------------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 12 14 74
+
+   * - Control
+     - Who
+     - How
+   * - SI-2 Flaw remediation
+     - paf and host
+     - Vulnerabilities are reported privately and answered on the
+       timetable in ``SECURITY.md``; fixes ship as new versions on PyPI and
+       GitHub, with a dated ``CHANGELOG.md`` entry. Installing them is the
+       host's.
+   * - SI-7 Software, firmware and information integrity
+     - paf; not met in part
+     - Information: every encrypted file is authenticated, and a file that
+       fails is ignored; signed messages and replies are checked. Software:
+       release files are not yet signed (PAF-031).
+   * - SI-10 Information input validation
+     - paf
+     - Every invite and reply is checked for its fields' types, its sender
+       and its file's owner before anything is done with it; public keys
+       must be points on P-256; names must match a fixed pattern; anything
+       else is refused and deleted (:doc:`security`, *What is
+       authenticated*).
+   * - SI-11 Error handling
+     - paf
+     - Errors name what failed without showing keys, passphrases or
+       message text, and the audit log never records them.
+   * - SI-12 Information management and retention
+     - host; not met in paf
+     - Messages stay in the shared directory until someone deletes them;
+       paf has no retention or records schedule. A records archive is
+       PAF-021.
+
+What the agency still has to provide
+------------------------------------
+
+Collected from the tables above: the Unix accounts and group that decide who
+can use the directory; a host in FIPS mode with the distribution's own
+``python3-cryptography``; ``PAF_FIPS_REQUIRED=1`` and ``PAF_AUDIT`` set for
+every user; syslog's protection, retention and review; a log-in banner; a
+screen or session lock; and a rule against ``--passphrase`` and
+``$PAF_PASSPHRASE``. Not met today, with the ticket for each: multi-factor
+log-in and PKI (PAF-022), passphrase rules and change (IA-5), lockout
+(AC-7), a paf banner (PAF-034), forward secrecy (PAF-026), an SBOM and
+signed releases (PAF-031), and records retention (PAF-021).
