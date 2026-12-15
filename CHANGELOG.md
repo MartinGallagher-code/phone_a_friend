@@ -11,6 +11,31 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.6.0 — 2026-12-15
+
+A classification or CUI banner, set by the directory's administrator
+(PAF-034).
+
+### Added
+
+- **`banner.json` in the shared directory.** `{"text": "CUI", "color":
+  "purple"}` puts the marking on the TUI's top and bottom lines, on every
+  screen and above every popup, and prints it above and below the output of
+  every `paf` command that opens the directory (coloured on a terminal, the
+  bare text otherwise or with `NO_COLOR`). Colours: green, blue, red, purple,
+  orange (drawn as yellow), yellow, white, cyan; none, reverse video. No
+  file, no banner.
+- **Only the administrator's banner counts.** paf honours the file only if
+  it is a regular file owned by root or the shared directory's owner that no
+  group or other user can write; otherwise it shows none and warns on stderr
+  and the TUI's status line. README and `docs/installation.rst` say how to
+  set it up, with `chmod +t` on the directory so no member can delete it.
+  `docs/sp800-53.rst` (AC-8) says what it is and is not.
+
+### Fixed
+
+- "terminal too small" no longer raises if curses refuses to draw it.
+
 ## 2.5.1 — 2026-12-15
 
 A NIST SP 800-53 control mapping for agencies (PAF-029).

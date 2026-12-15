@@ -208,6 +208,15 @@ CP_UNREAD = 3
 CP_STATUS = 4
 CP_SENDER = 5
 CP_DIM = 6
+CP_BANNER = 7
+
+#: Each banner colour (store.BANNER_COLORS) as curses (text, background).
+BANNER_PAIRS = {
+    "green": ("BLACK", "GREEN"), "blue": ("WHITE", "BLUE"),
+    "red": ("WHITE", "RED"), "purple": ("WHITE", "MAGENTA"),
+    "orange": ("BLACK", "YELLOW"), "yellow": ("BLACK", "YELLOW"),
+    "white": ("BLACK", "WHITE"), "cyan": ("BLACK", "CYAN"),
+}
 
 
 # ------------------------------------------------------------- text widths
@@ -297,6 +306,55 @@ def _put(scr, y: int, x: int, text: str, attr: int = 0) -> None:
         pass
 
 
+class _Banner:
+    """The screen with the directory's banner (PAF-034) on its top and
+    bottom lines, and everything else drawn on the lines between: to the
+    App, a screen two lines shorter, so no screen or popup can cover it."""
+
+    top = 1  # rows above the App's row 0, for mouse events
+
+    def __init__(self, scr, text: str, attr: int):
+        self._scr, self._text, self._attr = scr, text, attr
+
+    def __getattr__(self, name):
+        return getattr(self._scr, name)
+
+    def getmaxyx(self):
+        rows, cols = self._scr.getmaxyx()
+        return rows - 2, cols
+
+    def erase(self) -> None:
+        self._scr.erase()
+        rows, cols = self._scr.getmaxyx()
+        line = pad(" " * max(0, (cols - cells(self._text)) // 2)
+                   + clip(self._text, cols), cols)
+        _put(self._scr, 0, 0, line, self._attr)
+        if rows > 1:
+            _put(self._scr, rows - 1, 0, line, self._attr)
+
+    def addstr(self, y, x, *rest):
+        return self._scr.addstr(y + 1, x, *rest)
+
+    def addnstr(self, y, x, *rest):
+        return self._scr.addnstr(y + 1, x, *rest)
+
+    def addch(self, y, x, *rest):
+        return self._scr.addch(y + 1, x, *rest)
+
+    def hline(self, y, x, *rest):
+        return self._scr.hline(y + 1, x, *rest)
+
+    def move(self, y, x):
+        return self._scr.move(y + 1, x)
+
+
+def _mouse(scr) -> Tuple[int, int, int]:
+    """curses.getmouse() as (x, y, bstate), y counted from the App's row 0
+    (below the banner, if there is one)."""
+    _, x, y, _, bstate = curses.getmouse()
+    return x, y - getattr(scr, "top", 0), bstate
+
+
 class App:
     def __init__(self, session: Session):
         self.s = session
@@ -313,6 +371,9 @@ class App:
                 f"logged in as {session.name} - OpenSSL is not in FIPS mode"
                 f" - {HELP}"
             )
+        self.banner, problem = session.shared.banner()
+        if problem:
+            self.status = f"warning: {problem} - {HELP}"
         self.scroll = 0  # lines scrolled up from the bottom
         self.welcome_top = 0  # first line of the key reference on screen
         self.invites: List[Tuple[str, dict]] = []
@@ -356,6 +417,15 @@ class App:
             curses.init_pair(CP_STATUS, curses.COLOR_BLACK, curses.COLOR_WHITE)
             curses.init_pair(CP_SENDER, curses.COLOR_GREEN, -1)
             curses.init_pair(CP_DIM, curses.COLOR_BLUE, -1)
+        if self.banner:
+            text, color = self.banner
+            attr = curses.A_BOLD | curses.A_REVERSE
+            if color and curses.has_colors():
+                fg, bg = BANNER_PAIRS[color]
+                curses.init_pair(CP_BANNER, getattr(curses, "COLOR_" + fg),
+                                 getattr(curses, "COLOR_" + bg))
+                attr = curses.A_BOLD | curses.color_pair(CP_BANNER)
+            scr = _Banner(scr, text, attr)
 
         while True:
             self._poll()
@@ -520,7 +590,7 @@ class App:
         rows, cols = scr.getmaxyx()
         if rows < MIN_ROWS or cols < MIN_COLS:
             self._layout = None
-            scr.addstr(0, 0, "terminal too small"[: cols - 1])
+            _put(scr, 0, 0, "terminal too small"[: cols - 1])
             scr.refresh()
             return
         leftw = max(22, min(32, cols // 4))
@@ -879,7 +949,7 @@ class App:
     def _handle_mouse(self, scr) -> bool:
         """Act on a mouse event. A click on the status line does nothing."""
         try:
-            _, x, y, _, bstate = curses.getmouse()
+            x, y, bstate = _mouse(scr)
         except curses.error:
             return True
         where = self._region(y, x)
@@ -1355,7 +1425,7 @@ class App:
                     return None
                 elif key == curses.KEY_MOUSE:
                     try:
-                        _, mx, my, _, bstate = curses.getmouse()
+                        mx, my, bstate = _mouse(scr)
                     except curses.error:
                         continue
                     if bstate & _bits("BUTTON4_PRESSED", "BUTTON5_PRESSED"):

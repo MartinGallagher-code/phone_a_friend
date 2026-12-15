@@ -58,6 +58,25 @@ def fips_warning(user=None) -> None:
     print(FIPS_WARNING.format(status=crypto.fips_status()), file=sys.stderr)
 
 
+#: ANSI background and text colours for each banner colour, on a terminal.
+BANNER_ANSI = {
+    "green": "42;30", "blue": "44;97", "red": "41;97", "purple": "45;97",
+    "orange": "43;30", "yellow": "43;30", "white": "47;30", "cyan": "46;30",
+}
+
+#: The banner line printed above a command's output, to print again below
+#: it (PAF-034); empty when there is no banner, or none printed yet.
+_banner_shown: list = []
+
+
+def _banner_line(text: str, color: str) -> str:
+    """The banner as a line of output: coloured on a terminal (unless
+    ``NO_COLOR`` is set), the bare text otherwise."""
+    if color and sys.stdout.isatty() and "NO_COLOR" not in os.environ:
+        return f"\x1b[{BANNER_ANSI[color]}m  {text}  \x1b[0m"
+    return text
+
+
 def _shared_dir(args) -> SharedDir:
     path = args.dir or os.environ.get("PAF_DIR")
     if not path:
@@ -68,6 +87,13 @@ def _shared_dir(args) -> SharedDir:
         sys.exit(2)
     shared = SharedDir(path)
     shared.ensure_root()
+    banner, problem = shared.banner()
+    if problem:
+        print(f"warning: {problem}", file=sys.stderr)
+    # the TUI draws its own; a command prints it above and below its output
+    if banner and args.command not in (None, "tui") and not _banner_shown:
+        _banner_shown.append(_banner_line(*banner))
+        print(_banner_shown[0])
     return shared
 
 
@@ -435,6 +461,7 @@ def main(argv=None) -> None:
     if problem:
         print(f"warning: {problem}", file=sys.stderr)
     fips_warning(args.user or os.environ.get("PAF_USER"))
+    _banner_shown.clear()
     try:
         handlers[args.command](args)
     except StoreError as exc:
@@ -443,6 +470,9 @@ def main(argv=None) -> None:
     except (KeyboardInterrupt, EOFError):
         print()
         sys.exit(130)
+    finally:
+        if _banner_shown:
+            print(_banner_shown.pop())
 
 
 if __name__ == "__main__":

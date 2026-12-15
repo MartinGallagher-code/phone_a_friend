@@ -68,10 +68,12 @@ Access control (AC)
        600,000 iterations slows each guess (IA-5). Limit who can read
        ``config.enc`` (mode 0600, the host's job) instead.
    * - AC-8 System use notification
-     - host; not met in paf
+     - host
      - The host's log-in banner (``/etc/issue``, sshd ``Banner``) is shown
-       before anyone reaches paf. paf shows no banner of its own; a
-       classification or CUI banner is PAF-034.
+       before anyone reaches paf, and is the notice AC-8 asks for. paf's own
+       banner (``banner.json``, from 2.6.0) marks every screen with the
+       directory's classification or CUI marking, but is not a consent
+       notice: it asks for no acknowledgement.
    * - AC-11, AC-12 Device lock, session termination
      - host
      - The TUI has no idle lock or time-out of its own. Use the terminal's
@@ -336,9 +338,10 @@ What the agency still has to provide
 Collected from the tables above: the Unix accounts and group that decide who
 can use the directory; a host in FIPS mode with the distribution's own
 ``python3-cryptography``; ``PAF_FIPS_REQUIRED=1`` and ``PAF_AUDIT`` set for
-every user; syslog's protection, retention and review; a log-in banner; a
+every user; syslog's protection, retention and review; a log-in banner, and a
+``banner.json`` with the directory's marking where it holds CUI; a
 screen or session lock; and a rule against ``--passphrase`` and
 ``$PAF_PASSPHRASE``. Not met today, with the ticket for each: multi-factor
 log-in and PKI (PAF-022), passphrase rules and change (IA-5), lockout
-(AC-7), a paf banner (PAF-034), forward secrecy (PAF-026), an SBOM and
+(AC-7), forward secrecy (PAF-026), an SBOM and
 signed releases (PAF-031), and records retention (PAF-021).

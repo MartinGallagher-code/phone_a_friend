@@ -19,11 +19,16 @@ database and no server process. The layout:
      groups/<gid>/msgs/<...>.json   group messages, group-key encrypted
      groups/<gid>/msgs/<...>.member a member's record, group-key encrypted
      beacons/<name>.<device>.json   presence, typing and read receipts
+     banner.json                    the administrator's banner, if any
 
 ``users/``, ``invites/``, ``replies/``, ``dm/`` and ``groups/`` are made
 with mode 1777 (anyone may add, the sticky bit stops anyone taking out
 another's entry) when the first user registers; ``dm/`` and ``groups/`` only
 since 2.1.7 (:doc:`security`, *What is authenticated*).
+
+``banner.json`` is written by the directory's administrator, not by paf,
+and is in the clear: ``{"text": "CUI", "color": "purple"}``
+(:doc:`installation`, *A classification or CUI banner*).
 
 Every encrypted file (``config.enc``, invites, replies, messages) is a JSON
 object with a ``"v"`` field naming its format, currently ``2``, and its
