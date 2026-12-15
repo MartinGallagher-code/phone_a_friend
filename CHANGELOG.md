@@ -11,6 +11,44 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.4.0 — 2026-12-15
+
+A group's key changes when someone is removed or leaves (PAF-024).
+
+### Added
+
+- **A new group key after a removal.** Removing someone from a group now
+  also gives the group a new random key, sealed to each member who stays
+  in a signed key change, so a removed member whose client kept the old
+  key cannot read what is written next. Leaving sends the others a signed
+  leave notice, and the member whose name comes first of those left makes
+  the new key. Older keys are kept, and carried in invites, so a group's
+  history stays readable to everyone in it, newcomers included. Two
+  changes at once settle on the same key everywhere. A key change that is
+  unsigned, malformed or from someone removed is refused, with a notice.
+- **Member records.** Each client keeps a `.member` record, encrypted
+  under the group key, in the group's `msgs/`: the member list a key change
+  goes to. A record counts only when its file belongs to the account of the
+  user it names.
+- **`identity.json` lists `"features"`**, `["group-rekey"]` from 2.4.
+- **Audit events** `group_rekeyed`, `group_key_kept`, `group_key_received`
+  and `group_member_left`.
+- **Docs:** `docs/security.rst` gains *Changing a group's key*; README,
+  `docs/storage.rst` and the website describe it.
+
+### Changed
+
+- **Removing someone from a group says what happened to the key**, in the
+  TUI's status line and from `paf remove --group`: who the new key went to,
+  or why it was not changed. Leaving says "left group #NAME".
+- **Mixing with paf before 2.4.** Older clients pass member records by and
+  never take a new key, so the key changes only when every member on the
+  list runs 2.4 or later and nobody who has written in the group is missing
+  from the list; otherwise it stays as it was and the user is told whose
+  paf is too old, or who wrote without a record. A member on an older paf
+  who has never written in the group cannot be seen, and loses the group
+  at the next change until they upgrade and are invited again.
+
 ## 2.3.0 — 2026-12-15
 
 An audit log (PAF-028).

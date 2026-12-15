@@ -480,7 +480,7 @@ class TuiTest(TuiCase):
         # bob: move from the chat row to the group row, open it, remove alice
         keys = [curses.KEY_DOWN, ENTER] + list("/gremove alice") + [ENTER, -1]
         app, _ = self.run_app(b, keys)
-        self.assertIn("removal notice for #g pushed to alice", app.status)
+        self.assertIn("removed alice from #g: new group key sent to", app.status)
         self.assertTrue(any("removed you" in n for n in a.process_replies()))
         self.assertNotIn(gid, a.config["groups"])
 

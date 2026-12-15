@@ -141,11 +141,7 @@ def cmd_remove(args) -> None:
         gid = s.group_by_name(args.group)
         if gid is None:
             raise StoreError(f"unknown group: {args.group}")
-        s.remove_group_member(gid, args.to)
-        if args.to == s.name:
-            print(f"left group '{args.group}'")
-        else:
-            print(f"removal notice for '{args.group}' pushed to {args.to}")
+        print(s.remove_group_member(gid, args.to))
     else:
         s.remove_contact(args.to)
         print(f"unfriended {args.to} - a future invite can restore the chat")

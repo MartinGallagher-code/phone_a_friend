@@ -986,9 +986,10 @@ footer li { margin: 0; }
           <li><strong>Your first key for someone is taken on trust</strong> from
             their <code>identity.json</code>. Compare safety numbers with anyone
             who matters.</li>
-          <li><strong>Removing someone from a group depends on their client
-            cooperating.</strong> It discards the key when it sees the notice,
-            but the group key is not changed.</li>
+          <li><strong>Removing someone from a group cuts them off only if every
+            member runs paf 2.4 or later.</strong> Then the group gets a new key
+            that the removed member does not have; otherwise the key stays as it
+            was, and paf says why.</li>
           <li><strong>Traffic analysis.</strong> Anyone who can list the
             directory still sees a good deal, below.</li>
         </ul>

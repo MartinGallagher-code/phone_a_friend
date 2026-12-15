@@ -1012,18 +1012,13 @@ class App:
         self.status = f"unfriended {name} - a future invite can restore the chat"
 
     def _remove_from_group(self, gid: str, name: str) -> None:
-        gname = self.s.config["groups"][gid]["name"]
         try:
-            self.s.remove_group_member(gid, name)
+            self.status = self.s.remove_group_member(gid, name)
         except StoreError as exc:
             self.status = f"error: {exc}"
             return
-        if name == self.s.name:
-            if self.active == ("grp", gid):
-                self.active = None
-            self.status = f"left group #{gname}"
-        else:
-            self.status = f"removal notice for #{gname} pushed to {name}"
+        if name == self.s.name and self.active == ("grp", gid):
+            self.active = None
 
     def _create_group(self, name: str) -> None:
         try:

@@ -235,7 +235,7 @@ class CliTest(unittest.TestCase):
             "-d", self.tmp, "-u", "alice", "--passphrase", "pw-a",
             "remove", "bob", "--group", "g",
         )
-        self.assertIn("removal notice for 'g' pushed to bob", out)
+        self.assertIn("removed bob from #g: new group key sent to nobody else", out)
         _, err = self.run_cli(
             "-d", self.tmp, "-u", "alice", "--passphrase", "pw-a",
             "remove", "bob", "--group", "nope", expect_exit=1,
@@ -245,7 +245,7 @@ class CliTest(unittest.TestCase):
             "-d", self.tmp, "-u", "alice", "--passphrase", "pw-a",
             "remove", "alice", "--group", "g",
         )
-        self.assertIn("left group 'g'", out)
+        self.assertIn("left group #g", out)
         out, _ = self.run_cli(
             "-d", self.tmp, "-u", "alice", "--passphrase", "pw-a",
             "remove", "bob",
