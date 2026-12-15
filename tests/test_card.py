@@ -167,7 +167,8 @@ class StoreTest(Case):
         self.assertEqual(self.soft.unwraps, 1)  # proved before the switch
         lock = Session.card_lock(self.shared, "alice")
         self.assertEqual(lock, {"token": "CAC", "id": "03", "label": "KEY MAN key",
-                                "alg": "rsa-oaep-sha256", "recovery": True})
+                                "alg": "rsa-oaep-sha256", "recovery": True,
+                                "identity": None})
 
         s = Session.login(self.shared, "alice", None, card=self.soft)
         self.assertEqual(s.priv.private_numbers(), self.alice.priv.private_numbers())
@@ -523,6 +524,20 @@ class SoftHsmTest(unittest.TestCase):
             s = Session.login(shared, "alice", None, card=again)
             self.assertEqual(s.pub, alice.pub)
 
+    def test_card_identity(self):
+        """Tier 2: ECDH with the card's P-256 key, as a software key does."""
+        key = self.key(b"\x05")
+        ident = card.CardIdentity(self.card, key)
+        eph = crypto.generate_private_key()
+        self.assertEqual(crypto.ecdh(eph, crypto.public_key_bytes(ident)),
+                         crypto.ecdh(ident, crypto.public_key_bytes(eph)))
+        with self.assertRaisesRegex(CardError, "must be P-256"):
+            card.CardIdentity(self.card, self.key(b"\x06"))
+        err = PyKCS11.PyKCS11Error(L.CKR_DEVICE_ERROR)
+        with mock.patch.object(self.card, "_derive", side_effect=err):
+            with self.assertRaisesRegex(CardError, "could not do ECDH"):
+                self.card.derive(key, crypto.public_key_bytes(eph))
+
     def test_wrong_pin(self):
         wrong = card.Card(lambda token: "000000", SOFTHSM)
         key = self.key(b"\x05")
@@ -539,7 +554,7 @@ class SoftHsmTest(unittest.TestCase):
         key = self.key(b"\x09")
         spec = crypto.card_wrap(key.spki, b"d" * 32, "sha1")
         spec["pub"] = crypto.b64e(key.spki)
-        with self.assertRaisesRegex(CardError, "not its private key"):
+        with self.assertRaisesRegex(CardError, "but not its private key"):
             self.card.unwrap(spec)
         key = self.key(b"\x03")
         for alg in ("rsa-oaep-md5", "dh-p256"):

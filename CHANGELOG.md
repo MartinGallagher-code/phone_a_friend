@@ -11,6 +11,31 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.12.0 — 2026-12-15
+
+### Added
+
+- Smart cards, tier 2 (PAF-022): `paf card identity` makes a P-256 key on
+  the card that locks the account its identity key, so the key contacts
+  know you by never leaves the card. The card works out each conversation
+  key once, and paf keeps it in `config.enc`; it also opens sealed
+  invites. Contacts see a key change and compare safety numbers again,
+  and both sides keep the old keys, so what was written before still
+  reads. An RSA or P-384 card is refused with a clear message, and still
+  locks `config.enc` as in 2.9.0.
+- `paf --recovery card new-identity` gives an account whose card is lost
+  a new software identity key; the conversation keys the card worked out
+  are kept, so existing conversations still read.
+- `paf card status` says where the identity key is. The audit log
+  records `identity_on_card` and `identity_replaced`.
+
+### Changed
+
+- Once the identity key is on a card, every log-in needs the card: the
+  recovery passphrase alone opens the account only to replace the key,
+  and `paf card remove` refuses. paf 2.11 and earlier cannot use such an
+  account.
+
 ## 2.11.0 — 2026-12-15
 
 ### Added

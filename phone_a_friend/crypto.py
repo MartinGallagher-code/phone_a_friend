@@ -179,6 +179,12 @@ def _ecdh(priv: ec.EllipticCurvePrivateKey, peer_pub: bytes) -> bytes:
     return priv.exchange(ec.ECDH(), load_public_key(peer_pub))
 
 
+def ecdh(priv, peer_pub: bytes) -> bytes:
+    """The P-256 ECDH secret of ``priv`` (a key, or a card's) and
+    ``peer_pub``."""
+    return _ecdh(priv, peer_pub)
+
+
 # ---------------------------------------------------------------- symmetric
 
 def new_symmetric_key() -> bytes:

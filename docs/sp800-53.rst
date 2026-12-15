@@ -213,8 +213,12 @@ Identification and authentication (IA)
        CAC: opening it then takes the card and its PIN, something you
        have and something you know (:doc:`smartcard`, PAF-022). The
        optional recovery passphrase is one factor, and a site that needs
-       two every time chooses ``--without-recovery``. Without a card, a
-       passphrase only. Tried with SoftHSM, not yet with a real card.
+       two every time chooses ``--without-recovery``. From 2.12.0, on a
+       card whose key management key is P-256, ``paf card identity``
+       makes that key the identity key, so the key contacts know the
+       user by never leaves the card and every log-in needs it. Without
+       a card, a passphrase only. Tried with SoftHSM, not yet with a
+       real card.
    * - IA-5 Authenticator management
      - paf; not met in part
      - The passphrase is turned into the key that encrypts ``config.enc``
@@ -353,7 +357,7 @@ every user; syslog's protection, retention and review; a log-in banner, and a
 ``banner.json`` with the directory's marking where it holds CUI; a
 screen or session lock; and a rule against ``--passphrase`` and
 ``$PAF_PASSPHRASE``, or a smart card on every account (``paf card add``,
-from 2.9.0). Not met today, with the ticket for each: binding identity
-keys to agency PKI (PAF-022, tier 2), passphrase rules and change (IA-5), lockout
+from 2.9.0). Not met today, with the ticket for each: checking a card
+key's certificate against agency PKI (PAF-022), passphrase rules and change (IA-5), lockout
 (AC-7), an SBOM and
 signed releases (PAF-031), and records retention (PAF-021).

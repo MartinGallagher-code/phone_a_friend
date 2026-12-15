@@ -124,6 +124,10 @@ STRICT = GROUP_SIGNED | {"sign_key"}
 #: What this client can do, published in identity.json for others to see:
 #: "group-rekey" takes a new group key (PAF-024); "signed-messages" signs
 #: its messages and takes a signing key notice (PAF-025).
+NEEDS_CARD = (
+    "this account's identity key is on its smart card: log in with the card "
+    "(if it is lost: paf --recovery card new-identity)")
+
 #: The ``v`` of a config.enc a smart card locks (PAF-022). Its key is random
 #: and wrapped to the card; a phone_a_friend older than 2.9 says to upgrade.
 CARD_FORMAT = 3
@@ -580,7 +584,8 @@ class SharedDir:
 class Session:
     """A logged-in user: private key + decrypted config + store operations."""
 
-    def __init__(self, shared: SharedDir, name: str, key: bytes, config: dict):
+    def __init__(self, shared: SharedDir, name: str, key: bytes, config: dict,
+                 identity=None):
         self.shared = shared
         self.name = name
         self._cfg_key = key  # passphrase-derived key protecting config.enc
@@ -590,8 +595,15 @@ class Session:
         self._recovery: Optional[dict] = None  # its recovery passphrase's wrap
         self.config = config
         Session._config_defaults(config)
-        self.priv = crypto.private_key_from_bytes(crypto.b64d(config["priv"]))
+        if "card_identity" in config:
+            # PAF-022 tier 2: the identity key is on a card
+            if identity is None:
+                raise StoreError(NEEDS_CARD)
+            self.priv = identity
+        else:
+            self.priv = crypto.private_key_from_bytes(crypto.b64d(config["priv"]))
         self.pub = crypto.public_key_bytes(self.priv)
+        self._prior_keys: Dict[str, List[bytes]] = {}  # contact -> old pair keys
         # PAF-025: messages are signed with a key of their own, never the
         # key-agreement key (SP 800-57: one key, one purpose)
         # what config.enc held when this device read it: the base a save
@@ -719,11 +731,12 @@ class Session:
         except (KeyError, AttributeError) as exc:
             raise StoreError("could not read config file") from exc
         lock["recovery"] = "recovery" in wrapper
+        lock["identity"] = wrapper.get("identity")
         return lock
 
     @staticmethod
     def login(shared: SharedDir, name: str, passphrase: Optional[str],
-              card=None) -> "Session":
+              card=None, new_identity: bool = False) -> "Session":
         """Open ``name``'s account with their passphrase, or, for one a
         smart card locks, with ``card`` (a :class:`card.Card`) or the
         recovery passphrase."""
@@ -799,14 +812,32 @@ class Session:
                 raise StoreError("the card's key did not open config.enc") from exc
             audit.event("login_failed", name, reason="wrong passphrase")
             raise StoreError("wrong passphrase") from exc
-        session = Session(shared, name, key, config)
+        identity = None
+        as_read = copy.deepcopy(config)
+        if "card_identity" in config:
+            if card is not None:
+                try:
+                    identity = card_mod.CardIdentity(card, card.find(
+                        crypto.b64d(config["card_identity"]["spki"])))
+                except card_mod.CardError as exc:
+                    raise StoreError(str(exc)) from exc
+            elif new_identity:
+                Session._new_identity(config)
+            else:
+                raise StoreError(NEEDS_CARD)
+        session = Session(shared, name, key, config, identity)
+        # a save merges against what was read, so a card identity dropped
+        # here counts as dropped, not as one another device added
+        session._cfg_base = as_read
         session._salt = salt
         session._iterations = iterations
         session._card = lock
         session._recovery = recovery
         shared.harden()
-        if migrated or session._new_sign_key:
+        if migrated or session._new_sign_key or new_identity:
             session.save_config()
+        if new_identity:
+            audit.event("identity_replaced", name)
         try:
             ident = shared.read_identity(name)
             published = (
@@ -981,6 +1012,9 @@ class Session:
             }
             if self._recovery is not None:
                 wrapper["recovery"] = self._recovery
+            if "card_identity" in self.config:
+                wrapper["identity"] = {k: self.config["card_identity"][k]
+                                       for k in ("token", "id", "label")}
         _atomic_write(path, json.dumps(wrapper).encode(), PRIVATE_FILE_MODE)
         st = os.stat(path)
         self._cfg_seen = (st.st_mtime_ns, st.st_size, st.st_ino)
@@ -1017,6 +1051,103 @@ class Session:
         audit.event("card_added", self.name, key=f"{key.token}/{key.key_id.hex()}",
                     recovery="yes" if rec else "no")
 
+    # tier 2: the identity key is the card's own key
+    @property
+    def identity_on_card(self) -> bool:
+        return isinstance(self.priv, card_mod.CardIdentity)
+
+    def use_card_identity(self, card, key) -> None:
+        """Make ``key``, a P-256 key on ``card``, this account's identity
+        key. Contacts see a key change, and compare safety numbers again.
+        The software key is kept, to read what was written with it."""
+        if self._card is None:
+            raise StoreError("lock the account with the card first: paf card add")
+        if self.identity_on_card:
+            raise StoreError("the identity key is already on a card")
+        identity = card_mod.CardIdentity(card, key)
+        eph = crypto.generate_private_key()
+        mine = crypto.public_key_bytes(identity)
+        if card.derive(key, crypto.public_key_bytes(eph)) != crypto.ecdh(eph, mine):
+            raise card_mod.CardError("the card's ECDH does not match its public key")
+
+        def change():
+            if "priv" in self.config:
+                self.config.setdefault("prior_privs", []).append(self.config.pop("priv"))
+            self.config["card_identity"] = {
+                "spki": crypto.b64e(key.spki), "id": key.key_id.hex(),
+                "token": key.token, "label": key.label,
+            }
+            self.config.pop("card_pairs", None)
+
+        self.save_config(change)
+        self.priv, self.pub = identity, mine
+        self._hidden_dm.clear()
+        self._prior_keys.clear()
+        self._write_identity()
+        audit.event("identity_on_card", self.name, key=f"{key.token}/{key.key_id.hex()}")
+
+    @staticmethod
+    def _new_identity(config: dict) -> None:
+        """A new software identity key, for an account whose card is lost:
+        the card's key is gone with it. The pair keys the card worked out
+        are kept, to read the conversations written with them."""
+        config.pop("card_identity", None)
+        prior = config.setdefault("prior_pairs", {})
+        for theirs, pair in config.pop("card_pairs", {}).items():
+            prior.setdefault(theirs, []).append(pair)
+        config["priv"] = crypto.b64e(crypto.private_key_bytes(crypto.generate_private_key()))
+
+    def _pair(self, their_pub: bytes) -> bytes:
+        """The pair key with ``their_pub``. With the identity key on a card
+        it is worked out on the card once, and kept in config.enc."""
+        if not self.identity_on_card:
+            return crypto.pair_key(self.priv, their_pub)
+        cache = self.config.setdefault("card_pairs", {})
+        name = crypto.b64e(their_pub)
+        if name not in cache:
+            try:
+                cache[name] = crypto.b64e(crypto.pair_key(self.priv, their_pub))
+            except card_mod.CardError as exc:
+                raise StoreError(str(exc)) from exc
+            self.save_config()
+        return crypto.b64d(cache[name])
+
+    def _prior_privs(self) -> list:
+        return [crypto.private_key_from_bytes(crypto.b64d(p))
+                for p in self.config.get("prior_privs", [])]
+
+    def _unseal(self, blob: bytes) -> bytes:
+        """Open something sealed to our identity key, or to one we had."""
+        for priv in [self.priv] + self._prior_privs():
+            try:
+                return crypto.unseal(priv, blob)
+            except (crypto.DecryptError, card_mod.CardError):
+                continue
+        raise crypto.DecryptError("sealed to no key we hold")
+
+    def _prior_pair_keys(self, target: str) -> List[bytes]:
+        """The pair keys with ``target`` from before either of us changed
+        identity key, to read what was written with them."""
+        if target not in self._prior_keys:
+            keys: List[bytes] = []
+            olds = list(self.config.get("prior_contact_keys", {}).get(target, []))
+            for old in olds:
+                try:
+                    keys.append(self._pair(crypto.b64d(old)))
+                except (ValueError, StoreError):
+                    continue
+            try:
+                theirs = self._contact_pub(target)
+                keys += [crypto.pair_key(p, theirs) for p in self._prior_privs()]
+                olds.append(crypto.b64e(theirs))
+            except StoreError:
+                pass
+            pairs = self.config.get("prior_pairs", {})
+            for old in olds:  # worked out by a card that is gone
+                keys += [crypto.b64d(k) for k in pairs.get(old, [])]
+            self._prior_keys[target] = keys
+        return self._prior_keys[target]
+
     @staticmethod
     def _card_lock(card, key, data_key: bytes) -> dict:
         """``data_key`` wrapped to ``key``, once the card has unwrapped it:
@@ -1041,6 +1172,9 @@ class Session:
         """Lock config.enc with ``passphrase`` again, instead of a card."""
         if self._card is None:
             raise StoreError("no smart card locks this account")
+        if "card_identity" in self.config:
+            raise StoreError("the identity key is on the card, so the card "
+                             "stays: paf card new-identity first")
         if not passphrase:
             raise StoreError("passphrase must not be empty")
         salt = crypto.random_bytes(crypto.SALT_LEN)
@@ -1254,16 +1388,17 @@ class Session:
         week = max(earlier) if earlier else min(keys)
         return [now, week], crypto.epoch_message_key(pair, mine, keys[week])
 
-    def _fs_open(self, target: str, pair: bytes, wrapper: dict, blob: bytes,
-                 aad: bytes) -> bytes:
+    def _fs_open(self, target: str, pairs: List[bytes], wrapper: dict,
+                 blob: bytes, aad: bytes) -> bytes:
         """Decrypt a forward-secret message: with our key for one of its
-        weeks and the contact's public key for the other."""
+        weeks and the contact's public key for the other, and the pair key
+        (or one from before a key change)."""
         sent, recv = (int(w) for w in wrapper["weeks"])
         theirs = self._peer_epochs(target) or {"keys": {}, "retired": {}}
         for own, other in {(recv, sent), (sent, recv)}:
             pub = theirs["keys"].get(other) or theirs["retired"].get(other)
             priv = self._epoch_priv(own) if pub is not None else None
-            if priv is not None:
+            for pair in pairs if priv is not None else []:
                 try:
                     return crypto.sym_decrypt(
                         crypto.epoch_message_key(pair, priv, pub), blob, aad)
@@ -1533,7 +1668,7 @@ class Session:
         """The key a reply between us and ``peer_pub`` is signed with: from
         our ECDH secret, which only the two of us can compute, and for a
         group removal the group key as well, which only members hold."""
-        secret = crypto.pair_key(self.priv, peer_pub)
+        secret = self._pair(peer_pub)
         if gid is None:
             return crypto.hkdf(secret, b"paf-reply-auth-v1")
         if group_key is None:
@@ -1656,6 +1791,11 @@ class Session:
         if key_b64 != current:
             raise StoreError(f"{name}'s key changed again — /verify {name}")
         if changed:
+            # kept, to read what was written with it (PAF-022)
+            olds = self.config.setdefault("prior_contact_keys", {}).setdefault(name, [])
+            if self.config["contacts"][name] not in olds:
+                olds.append(self.config["contacts"][name])
+            self._prior_keys.pop(name, None)
             self.config["contacts"][name] = current
             self.config["signing"].pop(name, None)
             self.config["sign_sent"].pop(name, None)
@@ -1786,7 +1926,7 @@ class Session:
             version = wrapper.get("v")
             blob = crypto.b64d(wrapper["sealed"])
             if version == crypto.FORMAT:
-                plain = crypto.unseal(self.priv, blob)
+                plain = self._unseal(blob)
             elif version is None and "legacy_priv" in self.config:
                 from . import legacy
 
@@ -2690,14 +2830,15 @@ class Session:
         hidden = self._hidden_dm.get(target)
         if hidden is None:
             try:
-                key = crypto.pair_key(self.priv, self._contact_pub(target))
+                key = self._pair(self._contact_pub(target))
             except StoreError:
                 return legacy, None
-            name = crypto.hkdf(key, b"paf-dm-dir-v2").hex()[:32]
-            hidden = self._hidden_dm[target] = os.path.join(
-                self.shared.root, "dm", name
-            )
+            hidden = self._hidden_dm[target] = self._dm_dir_of(key)
         return hidden, legacy
+
+    def _dm_dir_of(self, key: bytes) -> str:
+        return os.path.join(
+            self.shared.root, "dm", crypto.hkdf(key, b"paf-dm-dir-v2").hex()[:32])
 
     def dm_directory(self, target: str) -> str:
         """Where new direct messages with ``target`` go."""
@@ -2708,10 +2849,11 @@ class Session:
         if kind != "dm":
             return [directory]
         hidden, legacy = self._dm_dirs(target)
+        prior = [self._dm_dir_of(k) for k in self._prior_pair_keys(target)]
         if legacy is not None:
             self._move_own_dm_files(target, hidden, legacy)
-            return [hidden, legacy]
-        return [hidden]
+            return [hidden, legacy] + prior
+        return [hidden] + prior
 
     def _move_own_dm_files(self, target: str, hidden: str, legacy: str) -> None:
         """Move the message files we own from dm/<a>__<b> into the hidden
@@ -2758,7 +2900,7 @@ class Session:
         """Resolve (directory, key, aad) for a conversation's new messages."""
         directory, aad = self._conv_location(kind, target)
         if kind == "dm":
-            key = crypto.pair_key(self.priv, self._contact_pub(target))
+            key = self._pair(self._contact_pub(target))
         else:
             key = crypto.group_message_key(self._group_key(target), target)
         return directory, key, aad
@@ -2841,6 +2983,8 @@ class Session:
         except StoreError:
             key = None  # e.g. a contact who has not upgraded yet
         keys = [key] if key is not None else []
+        if kind == "dm" and key is not None:
+            keys += self._prior_pair_keys(target)  # from before a key change
         if kind == "grp" and key is not None:
             # PAF-024: what was sent before a key change opens with an old key
             keys = [crypto.group_message_key(k, target) for k in self._group_keys(target)]
@@ -2862,7 +3006,7 @@ class Session:
                 if version == crypto.FORMAT and keys:
                     plain = _open_any(keys, blob, aad)
                 elif version == FS_FORMAT and kind == "dm" and key is not None:
-                    plain = self._fs_open(target, key, wrapper, blob, aad)
+                    plain = self._fs_open(target, keys, wrapper, blob, aad)
                 elif version is None:
                     if legacy_key is None:
                         legacy_key = self._legacy_key(kind, target)

@@ -43,6 +43,10 @@ EVENTS = {
     "card_added": "the user locked their account with a smart card key, "
     "with or without a recovery passphrase",
     "card_removed": "the user went back to a passphrase from a smart card",
+    "identity_on_card": "the user made a key on their smart card their "
+    "identity key (key); contacts see a key change",
+    "identity_replaced": "the user, logged in with the recovery passphrase, "
+    "gave the account a new identity key in place of a lost card's",
     "forward_secrecy": "the user turned forward secrecy on or off (state)",
     "epoch_keys_deleted": "paf deleted the user's week keys whose time was "
     "up (weeks: how many), after copying what they open into the history",
