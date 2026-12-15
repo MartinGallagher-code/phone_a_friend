@@ -34,6 +34,11 @@ OpenSSL that the ``cryptography`` package is bound to:
 * The per-user config file is encrypted with a key derived from the user's
   passphrase with PBKDF2-HMAC-SHA256 (SP 800-132); it protects the private
   identity key, contact keys, and group keys.
+* Or, once a smart card locks the account (PAF-022), with a random key
+  that only the card can unwrap: RSA-OAEP (SP 800-56B) to an RSA card key,
+  or an ephemeral ECDH on P-256 or P-384 with the card's EC key, HKDF and
+  AES-256-GCM. The wrapping is done here, in software, with the card's
+  public key; the unwrapping on the card, by :mod:`phone_a_friend.card`.
 
 Whether that OpenSSL is a *validated* module running in FIPS mode is a
 property of the host, not of this code: :func:`fips_enabled` reports it.
@@ -49,7 +54,7 @@ import os
 
 from cryptography.exceptions import InvalidSignature, InvalidTag
 from cryptography.hazmat.primitives import hashes, hmac, serialization
-from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
@@ -204,6 +209,81 @@ def hkdf(secret: bytes, info: bytes) -> bytes:
     return HKDF(
         algorithm=hashes.SHA256(), length=KEY_LEN, salt=None, info=info
     ).derive(secret)
+
+
+# ------------------------------------------------- smart cards (PAF-022)
+
+#: The card EC curves a config key can be wrapped to, by name in a wrapper.
+CARD_CURVES = {"p256": ec.SECP256R1, "p384": ec.SECP384R1}
+#: The hashes RSA-OAEP may use, by name in a wrapper: SHA-256 unless the
+#: card cannot (SoftHSM 2.6 and some older modules do only SHA-1, which
+#: SP 800-56B allows for OAEP).
+OAEP_HASHES = {"sha256": hashes.SHA256, "sha1": hashes.SHA1}
+
+
+def _oaep(hash_name: str) -> padding.OAEP:
+    algorithm = OAEP_HASHES[hash_name]()
+    return padding.OAEP(padding.MGF1(algorithm), algorithm, None)
+
+
+def _curve_name(curve) -> str:
+    for name, cls in CARD_CURVES.items():
+        if isinstance(curve, cls):
+            return name
+    raise ValueError(f"a card key on {curve.name} cannot lock an account")
+
+
+def card_public_key(spki: bytes):
+    """A card's public key from its SubjectPublicKeyInfo DER: RSA of 2048
+    bits or more, or EC on P-256 or P-384. ValueError for anything else."""
+    pub = serialization.load_der_public_key(spki)
+    if isinstance(pub, rsa.RSAPublicKey):
+        if pub.key_size < 2048:
+            raise ValueError(f"a {pub.key_size}-bit RSA key is too short")
+        return pub
+    if isinstance(pub, ec.EllipticCurvePublicKey):
+        _curve_name(pub.curve)
+        return pub
+    raise ValueError("a card key must be RSA or EC")
+
+
+def _point(pub: ec.EllipticCurvePublicKey) -> bytes:
+    return pub.public_bytes(
+        serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint
+    )
+
+
+def card_kek(shared: bytes, eph_point: bytes, card_point: bytes) -> bytes:
+    """The key that wraps a config key to a card's EC key, from the ECDH
+    secret of an ephemeral key and the card's."""
+    return hkdf(shared, b"paf-card-v1|" + eph_point + card_point)
+
+
+def card_wrap(spki: bytes, key: bytes, oaep: str = "sha256") -> dict:
+    """Wrap ``key`` to a card's public key. The result names the
+    algorithm (``alg``) and holds what the card needs to unwrap it."""
+    pub = card_public_key(spki)
+    if isinstance(pub, rsa.RSAPublicKey):
+        return {
+            "alg": "rsa-oaep-" + oaep,
+            "wrapped": b64e(pub.encrypt(key, _oaep(oaep))),
+        }
+    eph = ec.generate_private_key(type(pub.curve)())
+    eph_point = _point(eph.public_key())
+    kek = card_kek(eph.exchange(ec.ECDH(), pub), eph_point, _point(pub))
+    return {
+        "alg": "ecdh-" + _curve_name(pub.curve),
+        "eph": b64e(eph_point),
+        "wrapped": b64e(sym_encrypt(kek, key, b"paf-card")),
+    }
+
+
+def card_unwrap_ec(shared: bytes, spec: dict) -> bytes:
+    """Finish unwrapping an EC-wrapped key, given the ECDH secret the card
+    computed. Raises DecryptError if it was not the card's."""
+    card_point = _point(card_public_key(b64d(spec["pub"])))
+    kek = card_kek(shared, b64d(spec["eph"]), card_point)
+    return sym_decrypt(kek, b64d(spec["wrapped"]), b"paf-card")
 
 
 # --------------------------------------------------------------- sealed box

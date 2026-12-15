@@ -16,6 +16,7 @@ import sys
 import time
 
 from . import __copyright__, __version__, audit, crypto
+from .card import Card, CardError
 from .store import SharedDir, Session, StoreError, sender_label
 
 VERSION_TEXT = f"""\
@@ -97,26 +98,49 @@ def _shared_dir(args) -> SharedDir:
     return shared
 
 
-def _passphrase(args, confirm: bool = False) -> str:
+def _passphrase(args, confirm: bool = False, what: str = "passphrase") -> str:
     if args.passphrase is not None:
         return args.passphrase
     env = os.environ.get("PAF_PASSPHRASE")
     if env:
         return env
-    pw = getpass.getpass("passphrase: ")
+    return _new_passphrase(what, confirm)
+
+
+def _new_passphrase(what: str, confirm: bool = True) -> str:
+    """A passphrase from the prompt only, asked twice if ``confirm``."""
+    pw = getpass.getpass(f"{what}: ")
     if confirm:
-        again = getpass.getpass("repeat passphrase: ")
+        again = getpass.getpass(f"repeat {what}: ")
         if pw != again:
             print("error: passphrases do not match", file=sys.stderr)
             sys.exit(1)
     return pw
 
 
+def _pin(token: str) -> str:
+    """A card's PIN: ``$PAF_PIN``, else asked for."""
+    return os.environ.get("PAF_PIN") or getpass.getpass(f"PIN for {token}: ")
+
+
+def _login(args, shared: SharedDir, user: str) -> Session:
+    """Log in with the passphrase, or with the smart card that locks the
+    account (its recovery passphrase with --recovery)."""
+    if Session.card_lock(shared, user) is None or args.recovery:
+        what = "recovery passphrase" if args.recovery else "passphrase"
+        return Session.login(shared, user, _passphrase(args, what=what))
+    card = Card(_pin)
+    try:
+        return Session.login(shared, user, None, card=card)
+    finally:
+        card.close()
+
+
 def _open_session(args) -> Session:
     shared = _shared_dir(args)
     user = args.user or os.environ.get("PAF_USER") or input("username: ").strip()
     if shared.user_exists(user):
-        return Session.login(shared, user, _passphrase(args))
+        return _login(args, shared, user)
     answer = input(f"user '{user}' not found - register? [y/N] ")
     if not answer.strip().lower().startswith("y"):
         sys.exit(1)
@@ -368,6 +392,57 @@ def cmd_status(args) -> None:
             print(f"  {p['type']} -> {p['to']}")
 
 
+def _key_line(key) -> str:
+    return f"  {key.token}  --key {key.key_id.hex() or '-'}  {key.kind}  {key.label}"
+
+
+def cmd_card(args) -> None:
+    if args.action != "add" and (args.with_recovery or args.without_recovery
+                                 or args.key or args.token):
+        raise StoreError(f"paf card {args.action} takes no options")
+    if args.action == "keys":
+        card = Card(_pin)
+        keys = card.keys()
+        if not keys:
+            print("no card with a usable RSA or EC key is present")
+        for key in keys:
+            print(_key_line(key))
+        return
+    shared = _shared_dir(args)
+    user = args.user or os.environ.get("PAF_USER")
+    if not user:
+        raise StoreError("specify --user (or set PAF_USER)")
+    if args.action == "status":
+        lock = Session.card_lock(shared, user)
+        if lock is None:
+            print(f"{user}: unlocked by a passphrase")
+            return
+        print(f"{user}: locked by the smart card {lock['token']}, "
+              f"key {lock['id']} ({lock['label']}, {lock['alg']})")
+        print("recovery passphrase: " + ("yes" if lock["recovery"] else "no"))
+        return
+    if args.action == "remove":
+        s = _login(args, shared, user)
+        s.use_passphrase(_new_passphrase("new passphrase"))
+        print(f"{user} is unlocked by a passphrase again")
+        return
+    if args.with_recovery == args.without_recovery:
+        raise StoreError(
+            "choose --with-recovery (a passphrase opens the account too, if "
+            "the card is lost) or --without-recovery (only the card does)")
+    s = _login(args, shared, user)
+    card = Card(_pin)
+    try:
+        key = card.choose(args.key, args.token)
+        recovery = _new_passphrase("recovery passphrase") if args.with_recovery else None
+        s.use_card(card, key, recovery)
+    finally:
+        card.close()
+    print(f"{user} is now locked by the smart card {key.token}, key "
+          f"{key.key_id.hex()} ({key.label})"
+          + (", with a recovery passphrase" if recovery else ""))
+
+
 def build_parser() -> argparse.ArgumentParser:
     """The ``paf`` command line; ``tools/make_man.py`` writes the man page
     from it."""
@@ -386,6 +461,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--passphrase",
         help="passphrase (or $PAF_PASSPHRASE; prompted if omitted)",
+    )
+    parser.add_argument(
+        "--recovery", action="store_true",
+        help="log in with the recovery passphrase, not the smart card",
     )
     sub = parser.add_subparsers(dest="command")
 
@@ -440,6 +519,20 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser(
         "migrate", help="re-encrypt your 0.x messages with the FIPS algorithms"
     )
+    p = sub.add_parser(
+        "card",
+        help="lock your account with a smart card (PIV or CAC) instead of "
+        "a passphrase: keys lists the cards' keys, add locks it, status "
+        "shows what locks it, remove goes back to a passphrase",
+    )
+    p.add_argument("action", choices=["keys", "add", "status", "remove"])
+    p.add_argument("--with-recovery", action="store_true",
+                   help="add: keep a recovery passphrase too, asked for")
+    p.add_argument("--without-recovery", action="store_true",
+                   help="add: only the card opens the account")
+    p.add_argument("--key", help="add: the card key's id in hex "
+                   "(default 03, PIV key management, else the only one)")
+    p.add_argument("--token", help="add: the card's label, if several are present")
     return parser
 
 
@@ -464,6 +557,7 @@ def main(argv=None) -> None:
         "migrate": cmd_migrate,
         "presence": cmd_presence,
         "search": cmd_search,
+        "card": cmd_card,
     }
     problem = audit.problem()
     if problem:
@@ -472,7 +566,7 @@ def main(argv=None) -> None:
     _banner_shown.clear()
     try:
         handlers[args.command](args)
-    except StoreError as exc:
+    except (StoreError, CardError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         sys.exit(1)
     except (KeyboardInterrupt, EOFError):

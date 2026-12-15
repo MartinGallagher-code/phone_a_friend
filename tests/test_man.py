@@ -62,7 +62,7 @@ class ManPageTest(unittest.TestCase):
         read = set()
         for path in glob.glob(os.path.join(ROOT, "phone_a_friend", "*.py")):
             with open(path, encoding="utf-8") as fh:
-                read.update(re.findall(r"\b(?:PAF_[A-Z_]+|NO_COLOR)\b", fh.read()))
+                read.update(re.findall(r"\b(?:PAF_[A-Z0-9_]+|NO_COLOR)\b", fh.read()))
         documented = {name for name, _ in make_man.ENVIRONMENT}
         self.assertEqual(read, documented)
 

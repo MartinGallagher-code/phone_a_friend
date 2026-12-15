@@ -1,18 +1,54 @@
-Smart-card sign-in (proposed)
-=============================
-
-.. note::
-
-   This is a design, not a feature: nothing on this page is built. It is
-   here for the owner to decide whether to build it, change it, or drop it
-   (PAF-022).
+Smart cards
+===========
 
 Federal sites expect people to sign in with their PIV card, or a CAC in
-the Department of Defense (HSPD-12; OMB M-19-17). Today paf asks for a
-passphrase, and the passphrase protects ``config.enc``, which holds the
-user's private keys. Anyone who can read ``config.enc``, root included,
-can try passphrases against it offline. This page proposes how a card
-could take the passphrase's place.
+the Department of Defense (HSPD-12; OMB M-19-17). From 2.9.0 a card can
+lock a user's ``config.enc``, the file that holds their private keys, in
+place of the passphrase: this is tier 1 below. Tier 2, where the card's
+key is the identity key itself, is still a proposal (PAF-022).
+
+Without a card, the passphrase protects ``config.enc``, and anyone who can
+read the file, root included, can try passphrases against it offline.
+With a card, there is nothing to guess: opening it takes the card and its
+PIN, and the card locks after a few wrong PINs.
+
+
+Using a card
+------------
+
+paf talks to the card through PKCS#11, with OpenSC's module, and needs
+PyKCS11 for that::
+
+   sudo dnf install opensc pcsc-lite      # RHEL; apt install opensc pcscd on Ubuntu
+   sudo systemctl enable --now pcscd.socket
+   pip install 'phoneafriend[card]'       # paf with PyKCS11
+
+Then, with the card in the reader:
+
+.. code-block:: bash
+
+   paf card keys                          # the keys on the card, no PIN needed
+   paf card add --with-recovery           # passphrase, then PIN, then a recovery passphrase
+   paf card status                        # what locks the account
+   paf                                    # from now on: the PIN, not the passphrase
+
+``paf card add`` must be told ``--with-recovery`` or ``--without-recovery``
+(see `Losing the card`_). It uses the card's key management key (PIV
+slot 9D, which OpenSC shows as key id ``03``), or the only key there is;
+``--key`` picks another by its id, and ``--token`` picks a card when
+more than one is in a reader. Before it changes anything it asks the card
+to unwrap once, with the PIN, so a card that cannot do it is found out
+while the passphrase still works.
+
+Every ``paf`` command, and the TUI, then asks for the card's PIN
+(``PAF_PIN`` gives it, for scripts) in place of the passphrase.
+``paf --recovery`` logs in with the recovery passphrase instead.
+``paf card remove`` locks the account with a new passphrase again.
+``PAF_PKCS11_MODULE`` names a PKCS#11 module other than OpenSC's.
+
+The audit log records ``card_added`` and ``card_removed``, a log-in with
+the card as ``login`` with ``method=card`` (``method=recovery`` for the
+recovery passphrase), and a wrong PIN as ``login_failed``.
 
 
 What a card can and cannot do
@@ -37,47 +73,74 @@ card's key can *be* the identity key only if it is P-256. That is why the
 design has two tiers.
 
 
-Tier 1: the card unlocks ``config.enc`` (any card)
---------------------------------------------------
+Tier 1: the card locks ``config.enc`` (any card)
+------------------------------------------------
 
-The random key that encrypts ``config.enc`` is wrapped to the card's
-key-management key, instead of being derived from the passphrase:
+The config is encrypted, with AES-256-GCM as before, under a random key,
+and that key is wrapped to the card's key, in software, with the card's
+public key:
 
-* **RSA card:** RSA-OAEP (SHA-256). The card decrypts.
-* **EC card:** a sealed box as in :func:`phone_a_friend.crypto.seal`.
-  paf stores an ephemeral public key, and the card does the ECDH.
+* **RSA card:** RSA-OAEP with SHA-256 (SP 800-56B). Some PKCS#11 modules,
+  SoftHSM 2.6 among them, do OAEP only with SHA-1, which SP 800-56B also
+  allows: ``paf card add`` falls back to it only when the card refuses
+  SHA-256. ``paf card status`` shows which.
+* **EC card (P-256 or P-384):** ECDH with an ephemeral key, HKDF-SHA256,
+  and AES-256-GCM, as :func:`phone_a_friend.crypto.seal` does. The card
+  does its half of the ECDH.
 
-To sign in, paf reads the card, asks for the PIN, has the card unwrap the
-key once, and decrypts ``config.enc``. From then on it runs as it does
-today: the identity and signing keys are in memory and nowhere else.
-
-What it gives:
-
-* No passphrase to guess. Root, or anyone with a backup, needs the card
-  and its PIN, and the card locks after a few wrong PINs.
-* It works with every PIV card and CAC, RSA or EC, and nothing changes
-  for the user's contacts.
-* Only ``config.enc``'s wrapper changes. A version that has this reads
-  every ``config.enc`` written before it, so it is a minor version. An
-  older client cannot open a card-wrapped ``config.enc``, and says so.
+To log in, paf finds the card whose public key is the one in
+``config.enc``, asks for the PIN, has the card unwrap the key, and
+decrypts the config. From then on it runs as it does with a passphrase:
+the identity and signing keys are in memory and nowhere else, and nothing
+changes for the user's contacts.
 
 What it does not give: the private keys still leave the card's protection
 while paf runs, so malware running as the user can read them from memory,
-as it can today.
+as it can with a passphrase.
 
-**Losing the card.** A replacement card has a new key-management key, and
-the old one is usually kept on the new card as a *retired* key (up to 20
-of them). paf would try the retired keys too. If the issuer did not keep
-it, the account can be recovered only from a second wrapping made when
-the card was added: either a recovery passphrase, kept offline, or the
-agency's key escrow. Which one is a site's policy decision, and the
-recovery passphrase would be optional.
+**The file.** A card-locked ``config.enc`` says ``"v": 3`` and holds the
+card's public key, its id and label, the wrapped key, and the recovery
+passphrase's wrapping of the same key, if there is one. paf 2.9.0 still
+reads and writes every ``config.enc`` an earlier version wrote; an
+earlier version cannot open a card-locked one, and says to upgrade.
+
+.. warning::
+
+   Upgrade every device an account logs in from to 2.9.0 before adding a
+   card. A paf older than 2.9.0, still logged in elsewhere when the card
+   is added, writes its next save over the card's lock, with the old
+   passphrase. 2.9.0 itself refuses such a save and asks to log in again.
+
+Adding a card does not change the keys inside ``config.enc``. A copy of
+the file made before the card was added, a backup say, still opens with
+the old passphrase.
 
 
-Tier 2: the identity key is the card's key (P-256 cards only)
--------------------------------------------------------------
+Losing the card
+---------------
 
-When the card's key-management key is P-256, it can be the identity key
+A replacement card has a new key management key, and the old one is
+often kept on the new card as a *retired* key. paf looks for the key by
+its public key, wherever it is on the card, so a retired key that the
+card's PKCS#11 module shows still opens the account.
+
+If the issuer did not keep it, only the recovery passphrase opens the
+account, if ``paf card add --with-recovery`` made one: keep it offline.
+``paf --recovery card add`` then locks the account with the new card.
+Without a recovery passphrase, a lost card means a new account. Which to
+choose is the site's policy; agency key escrow is not built.
+
+
+Tier 2: the identity key is the card's key (proposed)
+-----------------------------------------------------
+
+.. note::
+
+   Tier 2 is a design, not built. It is here for the owner to decide
+   whether to build it (PAF-022).
+
+
+When the card's key management key is P-256, it can be the identity key
 itself:
 
 * ``identity.json`` publishes the card key's public half, and contacts
@@ -99,36 +162,9 @@ keys throughout the protocol, so every peer would have to change: a new
 directory format, and a major version.
 
 
-The pieces
-----------
+What is not verified
+--------------------
 
-* **PKCS#11 through OpenSC**, which RHEL ships. PyKCS11 or python-pkcs11
-  provides the Python binding, as an optional extra
-  (``pip install phoneafriend[card]``), so ``paf.pyz`` and the RPM run
-  without it. Whether EPEL packages either binding for EL8 and EL9 is
-  still to check.
-* **FIPS.** The card's own FIPS 140 validation covers what happens on
-  it. AES-GCM, HKDF and PBKDF2 stay in the host's OpenSSL, as today.
-* **Commands:** ``paf card add`` (wrap the current account to the card;
-  ask for a recovery passphrase, or skip it), ``paf card remove``,
-  ``paf card status``, and ``--card`` on ``paf register``. The TUI asks
-  for the PIN in place of the passphrase.
-* **Tests:** SoftHSM2 as the token in CI, with an RSA-2048 and a P-256
-  key, and a recorded check with a real card. Coverage stays at 100%.
-* **Audit log:** ``card_added``, ``card_removed``, ``login`` with
-  ``method=card``, and wrong PINs.
-
-
-Decisions for the owner
------------------------
-
-1. **Tiers.** Build tier 1 only, both tiers, or neither. Tier 1 is what a
-   site asks for ("sign in with the card") and works everywhere. Tier 2
-   is stronger, but only P-256 cards can use it, and it makes every
-   message read touch cached keys.
-2. **Recovery.** An optional recovery passphrase, agency escrow, or none
-   (a lost card then means a new account).
-3. **PIN and passphrase.** Card and PIN alone, or card, PIN and the
-   passphrase, which sites with a "something you know" rule for the
-   application may want.
-4. **Binding.** PyKCS11 or python-pkcs11, after checking what EPEL ships.
+The tests run against SoftHSM, a PKCS#11 token in files, with RSA-2048,
+P-256 and P-384 keys, in CI. No real PIV card or CAC has been tried yet,
+nor OpenSC's PIV driver, which is what a site would use.

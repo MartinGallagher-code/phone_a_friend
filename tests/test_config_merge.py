@@ -218,7 +218,7 @@ class OnDiskTest(DevicesCase):
         self.assertIsNone(self.theirs())
 
     def test_not_one_this_session_opens(self):
-        for changes in ({"v": None}, {"salt": crypto.b64e(b"x" * 16)},
+        for changes in ({"v": None}, {"v": 9},
                         {"blob": crypto.b64e(b"y" * 40)}, {"blob": "!"}):
             with self.subTest(changes=changes):
                 self.desktop.save_config()
@@ -227,6 +227,12 @@ class OnDiskTest(DevicesCase):
         with open(self.path(), "w") as fh:
             fh.write("[1]")
         self.assertIsNone(self.theirs())
+
+    def test_locked_with_another_key_is_not_written_over(self):
+        # another log-in added or removed a smart card (PAF-022)
+        self.rewrite(salt=crypto.b64e(b"x" * 16))
+        with self.assertRaisesRegex(store.StoreError, "log in again"):
+            self.theirs()
 
     def test_a_blob_that_is_not_a_config(self):
         blob = crypto.sym_encrypt(self.laptop._cfg_key, b"[1, 2]", b"paf-config")

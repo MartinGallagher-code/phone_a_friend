@@ -28,7 +28,12 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Install package
         # PyYAML is for tests/test_release.py, which reads the workflows.
-        run: pip install . 'coverage[toml]' pyyaml
+        # SoftHSM and the card extra (PyKCS11) are for tests/test_card.py:
+        # a PKCS#11 token in files stands in for a PIV card (PAF-022).
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q softhsm2
+          pip install '.[card]' 'coverage[toml]' pyyaml
       - name: Run tests with coverage (100% enforced)
         run: |
           coverage run -m unittest discover -s tests -v

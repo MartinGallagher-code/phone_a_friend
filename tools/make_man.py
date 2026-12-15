@@ -40,6 +40,12 @@ ENVIRONMENT = [
      "1 to refuse to run unless OpenSSL is in FIPS mode."),
     ("PAF_FIPS_WARNING",
      "0 to silence the warning printed when OpenSSL is not in FIPS mode."),
+    ("PAF_PIN",
+     "A smart card's PIN; otherwise paf asks for it. The same caution as "
+     "PAF_PASSPHRASE applies, and more: wrong PINs lock the card."),
+    ("PAF_PKCS11_MODULE",
+     "The PKCS#11 module for smart cards; OpenSC's opensc-pkcs11.so if not "
+     "set."),
     ("NO_COLOR",
      "Set and not empty: the TUI uses no colours but a classification "
      "banner's (https://no-color.org)."),
@@ -50,7 +56,7 @@ FILES = [
      "NAME's public keys, readable by everyone sharing the directory."),
     ("$PAF_DIR/users/NAME/config.enc",
      "NAME's private keys, contacts and groups, encrypted with a key made "
-     "from the passphrase."),
+     "from the passphrase, or one a smart card unwraps."),
     ("$PAF_DIR/banner.json",
      "An optional classification banner, shown on every screen; owned by "
      "root or the directory's owner."),
@@ -97,6 +103,8 @@ def _synopsis(action: argparse.Action) -> str:
     brackets, by its first name."""
     if not action.option_strings:
         return _usage(action)
+    if action.nargs == 0:
+        return f"[\\fB{esc(action.option_strings[0])}\\fR]"
     return f"[\\fB{esc(action.option_strings[0])}\\fR \\fI{esc(action.dest.upper())}\\fR]"
 
 

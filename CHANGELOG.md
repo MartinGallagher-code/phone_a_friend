@@ -11,6 +11,40 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.9.0 — 2026-12-15
+
+### Added
+
+- Smart cards lock an account (PAF-022, tier 1). `paf card add` locks
+  `config.enc` with a key on a PIV card or CAC, RSA or EC (P-256, P-384),
+  in place of the passphrase: opening the account then takes the card and
+  its PIN. It must be told `--with-recovery` (a recovery passphrase opens
+  it too, and `paf --recovery` uses it) or `--without-recovery`, and it has
+  the card unwrap once before it changes anything. `paf card keys` lists a
+  card's keys without its PIN, `paf card status` shows what locks an
+  account, and `paf card remove` goes back to a passphrase. The PIN is
+  asked for, or `PAF_PIN` gives it; `PAF_PKCS11_MODULE` names a module
+  other than OpenSC's. It needs the `card` extra
+  (`pip install 'phoneafriend[card]'`, for PyKCS11).
+- A card-locked `config.enc` says `"v": 3`: an older paf cannot open it,
+  and says to upgrade. Every `config.enc` an earlier version wrote still
+  opens. Upgrade every device an account uses before adding a card.
+- The audit log records `card_added` and `card_removed`, and `login` with
+  `method=card` or `method=recovery`.
+- `docs/smartcard.rst` describes the feature; tier 2 (the card's key as the
+  identity key) stays a proposal. The SP 800-53 report's IA-2(1) row is now
+  met in part.
+
+### Changed
+
+- A save that finds `config.enc` locked with another key since this
+  log-in (a card added or removed elsewhere) refuses, and asks to log in
+  again, instead of writing over it.
+- CI's test jobs install SoftHSM and PyKCS11, and `tests/test_card.py` runs
+  `phone_a_friend/card.py` against a SoftHSM token.
+- The man page lists `PAF_PIN` and `PAF_PKCS11_MODULE`, and shows an option
+  that takes no value without one.
+
 ## 2.8.1 — 2026-12-15
 
 Two designs for the owner to decide on: smart-card sign-in (PAF-022) and

@@ -28,6 +28,10 @@ classifiers = [
     "Topic :: Security :: Cryptography",
 ]
 
+[project.optional-dependencies]
+# smart cards (PAF-022): PyKCS11 loads the card's PKCS#11 module (OpenSC's)
+card = ["PyKCS11"]
+
 [project.urls]
 Homepage = "https://martingallagher-code.github.io/phone_a_friend/"
 Documentation = "https://phone-a-friend.readthedocs.io/"
