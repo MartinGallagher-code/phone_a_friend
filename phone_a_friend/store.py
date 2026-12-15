@@ -57,7 +57,7 @@ import stat
 import time
 from typing import Dict, List, Optional, Tuple
 
-from . import crypto
+from . import audit, crypto
 
 # \Z, not $: "$" also matches before a trailing newline, so "bob\n" passed
 SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}\Z")
@@ -346,6 +346,7 @@ class Session:
         session._iterations = iterations
         session._write_identity()
         session.save_config()
+        audit.event("register", name)
         return session
 
     def _write_identity(self) -> None:
@@ -367,6 +368,7 @@ class Session:
     def login(shared: SharedDir, name: str, passphrase: str) -> "Session":
         shared.ensure_root()
         if not shared.user_exists(name):
+            audit.event("login_failed", name, reason="no such user")
             raise StoreError(f"no such user: {name}")
         try:
             with open(shared.config_path(name), "rb") as fh:
@@ -402,6 +404,7 @@ class Session:
         except (KeyError, TypeError, ValueError) as exc:
             raise StoreError("could not read config file") from exc
         except crypto.DecryptError as exc:
+            audit.event("login_failed", name, reason="wrong passphrase")
             raise StoreError("wrong passphrase") from exc
         session = Session(shared, name, key, config)
         session._salt = salt
@@ -417,6 +420,7 @@ class Session:
             session._write_identity()
         if migrated:
             session.migrate()
+        audit.event("login", name)
         return session
 
     @staticmethod
@@ -568,6 +572,7 @@ class Session:
         if self.config["key_changes"].get(name) != new:
             self.config["key_changes"][name] = new
             self.save_config()
+            audit.event("key_changed", self.name, peer=name)
         return f"{name}'s key changed — /verify {name}"
 
     def _add_contact(self, name: str, pub_b64: str) -> None:
@@ -801,6 +806,9 @@ class Session:
         self.config["key_changes"].pop(name, None)
         self.config["verified"][name] = current
         self.save_config()
+        audit.event(
+            "key_verified", self.name, peer=name, new_key="yes" if changed else "no"
+        )
         return changed
 
     # ------------------------------------------------------------- invites
@@ -817,6 +825,7 @@ class Session:
             raise StoreError(f"invite to {other} is already pending")
         self._push_invite(other, self._identity_pub(other))
         self.save_config()
+        audit.event("invite_sent", self.name, peer=other, kind="contact")
 
     def _push_invite(self, other: str, pub: bytes) -> None:
         """Drop a chat invite with our key for ``other``, and remember it."""
@@ -851,6 +860,7 @@ class Session:
         self._drop_sealed(self.shared.invites_dir(other), crypto.b64e(pub), payload)
         self.config["pending"].append({"type": "group", "to": other, "group_id": gid})
         self.save_config()
+        audit.event("invite_sent", self.name, peer=other, kind="group", group=gid)
 
     def _drop_sealed(self, directory: str, pub_b64: str, payload: dict) -> None:
         _make_dir(directory, DROP_DIR_MODE)
@@ -883,9 +893,9 @@ class Session:
                 self._discard(path)
                 continue
             refusal = self._check_sender(path, payload, kind, needs_key=True)
-            if refusal is None and self._known_key_differs(
-                payload["from"], payload["from_pub"]
-            ):
+            if refusal is not None:
+                audit.event("refused", self.name, file=fname, reason=refusal)
+            elif self._known_key_differs(payload["from"], payload["from_pub"]):
                 refusal = self._key_changed(payload["from"], payload["from_pub"])
             if refusal is not None:
                 self._notices.append(refusal)
@@ -940,6 +950,7 @@ class Session:
         # list_invites checked the file; a payload can come from anywhere
         refusal = self._check_claim(payload, payload["type"], needs_key=True)
         if refusal is not None:
+            audit.event("refused", self.name, file=fname, reason=refusal)
             raise StoreError(refusal)
         if self._known_key_differs(sender, payload["from_pub"]):
             raise StoreError(self._key_changed(sender, payload["from_pub"]))
@@ -974,6 +985,10 @@ class Session:
             self._signed(reply, reply_pub),
         )
         self._discard(os.path.join(self.shared.invites_dir(self.name), fname))
+        audit.event(
+            "invite_accepted", self.name, peer=sender, kind=payload["type"],
+            group=payload.get("group_id"),
+        )
         return desc
 
     def decline_invite(self, fname: str, payload: dict) -> None:
@@ -997,6 +1012,10 @@ class Session:
                 self._signed(reply, pub),
             )
         self._discard(os.path.join(self.shared.invites_dir(self.name), fname))
+        audit.event(
+            "invite_declined", self.name, peer=payload.get("from"),
+            kind=payload["type"], group=payload.get("group_id"),
+        )
 
     def remove_contact(self, other: str) -> None:
         """Unfriend: forget the contact's key and ask them to forget ours.
@@ -1009,6 +1028,7 @@ class Session:
             raise StoreError(f"{other} is not a contact")
         self._forget(other)
         self.save_config()
+        audit.event("contact_removed", self.name, peer=other)
         try:
             pub = self._peer_pub(other, pub_b64)
         except StoreError:
@@ -1032,6 +1052,7 @@ class Session:
         if other == self.name:
             del self.config["groups"][gid]
             self.save_config()
+            audit.event("group_left", self.name, group=gid)
             return
         pub = self._identity_pub(other)
         notice = {
@@ -1045,6 +1066,7 @@ class Session:
             crypto.b64e(pub),
             self._signed(notice, pub, gid),
         )
+        audit.event("group_member_removed", self.name, peer=other, group=gid)
 
     def process_replies(self) -> List[str]:
         """Consume invite replies addressed to us. Returns notices: what
@@ -1076,15 +1098,17 @@ class Session:
             self._discard(path)
             if not relevant:
                 continue  # unknown, malformed, or about nothing of ours
-            if refusal is not None:
-                warnings.append(refusal)
-                continue
             sender = payload["from"]
-            if kind == "contact_accept" and not self._has_pending("contact", sender):
-                warnings.append(
+            if refusal is None and kind == "contact_accept" and not self._has_pending(
+                "contact", sender
+            ):
+                refusal = (
                     f"ignored a chat acceptance from {sender}: "
                     f"you did not invite {sender}"
                 )
+            if refusal is not None:
+                audit.event("refused", self.name, file=fname, reason=refusal)
+                warnings.append(refusal)
                 continue
             changed = True
             if kind == "contact_accept":
@@ -1093,26 +1117,41 @@ class Session:
                     warnings.append(self._key_changed(sender, payload["from_pub"]))
                 else:
                     self._add_contact(sender, payload["from_pub"])
+                    audit.event("reply_accepted", self.name, peer=sender, kind="contact")
                     notices.append(f"{sender} accepted your chat invite")
             elif kind == "contact_decline":
                 self._clear_pending("contact", sender)
+                audit.event("reply_declined", self.name, peer=sender, kind="contact")
                 notices.append(f"{sender} declined your chat invite")
             elif kind == "group_accept":
                 self._clear_pending("group", sender, payload.get("group_id"))
+                audit.event(
+                    "reply_accepted", self.name, peer=sender, kind="group",
+                    group=payload.get("group_id"),
+                )
                 notices.append(
                     f"{sender} joined group '{payload.get('group_name', '?')}'"
                 )
             elif kind == "group_decline":
                 self._clear_pending("group", sender, payload.get("group_id"))
+                audit.event(
+                    "reply_declined", self.name, peer=sender, kind="group",
+                    group=payload.get("group_id"),
+                )
                 notices.append(f"{sender} declined a group invite")
             elif kind == "contact_removed":
                 del self.config["contacts"][sender]
                 self._forget(sender)
+                audit.event("removed_by_peer", self.name, peer=sender)
                 notices.append(
                     f"{sender} ended your chat - a new invite can restore it"
                 )
             else:  # group_removed
                 group = self.config["groups"].pop(payload["group_id"])
+                audit.event(
+                    "removed_from_group", self.name, peer=sender,
+                    group=payload["group_id"],
+                )
                 notices.append(f"{sender} removed you from group '{group['name']}'")
         if changed:
             self.save_config()
@@ -1195,6 +1234,7 @@ class Session:
             group_name.strip(),
         )
         self.save_config()
+        audit.event("group_created", self.name, group=gid)
         return gid
 
     # meta.json: the group's owner, when it was made, and (once deleted) when
@@ -1266,6 +1306,7 @@ class Session:
         self._write_group_meta(gid, meta, new_name)
         self.config["groups"][gid]["name"] = new_name
         self.save_config()
+        audit.event("group_renamed", self.name, group=gid)
 
     def delete_group(self, gid: str) -> float:
         """Delete a group (its owner only). It stays readable, and read-only,
@@ -1275,6 +1316,7 @@ class Session:
         self._write_group_meta(gid, meta, meta["name"])
         self.config["groups"][gid]["deleted_at"] = meta["deleted_at"]
         self.save_config()
+        audit.event("group_deleted", self.name, group=gid)
         return meta["deleted_at"] + GROUP_GRACE
 
     def group_deleted_until(self, gid: str) -> Optional[float]:

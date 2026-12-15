@@ -218,6 +218,89 @@ have (one entry each). Only people in a conversation can tell which entry is
 theirs or read it: the read marker and typing time in it are encrypted with
 keys derived from that conversation's key.
 
+Audit log
+---------
+
+Every ``paf`` command and the TUI write one line for each security event to
+an audit log, for sites whose controls (NIST SP 800-53's AU family, for
+instance) need a record of them. ``PAF_AUDIT`` says where:
+
+* ``syslog`` (the default): the local syslog socket (``/dev/log``), facility
+  ``authpriv``, as ``paf[PID]``. On RHEL that lands in ``/var/log/secure``,
+  which only root can read, and in the journal
+  (``journalctl -t paf``, as root). Where there is no syslog socket, as in
+  most containers, nothing is written.
+* ``file:PATH``: appended to ``PATH``, each line after its UTC time.
+* ``off``: nothing is written.
+
+A ``file:`` that cannot be opened, or a value paf does not know, gets one
+warning on stderr when paf starts, and paf runs on without a log. A line that
+cannot be written is dropped without a word, so that the log can never stop
+someone reading their messages.
+
+Each line is ``key=value`` fields, starting with ``event``, ``user`` (the
+paf user name) and ``uid`` (the Unix account that ran paf, which, unlike the
+name, the filesystem vouches for)::
+
+   event=invite_sent user=alice uid=1001 peer=bob kind=contact
+   event=refused user=alice uid=1001 file=01765700000123456789-ab12cd34.json reason="refused a chat invite claiming to be from mallory: no such user"
+
+A value that is not plain is written as a JSON string, so a name in a
+refused file cannot start a line of its own. The events:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - Event
+     - When
+   * - ``register``
+     - a user registered
+   * - ``login``
+     - a user logged in (every paf command and the TUI log in)
+   * - ``login_failed``
+     - a log-in failed: wrong passphrase, or no such user
+   * - ``fips_refused``
+     - PAF_FIPS_REQUIRED=1 and OpenSSL was not in FIPS mode
+   * - ``invite_sent``
+     - the user invited peer to a chat, or to group
+   * - ``invite_accepted``
+     - the user accepted peer's invite
+   * - ``invite_declined``
+     - the user declined peer's invite
+   * - ``reply_accepted``
+     - peer accepted the user's invite
+   * - ``reply_declined``
+     - peer declined the user's invite
+   * - ``contact_removed``
+     - the user ended their chat with peer
+   * - ``removed_by_peer``
+     - peer ended their chat with the user
+   * - ``group_member_removed``
+     - the user removed peer from group
+   * - ``group_left``
+     - the user left group
+   * - ``removed_from_group``
+     - peer removed the user from group
+   * - ``group_created``
+     - the user created group
+   * - ``group_renamed``
+     - the user renamed group (the name is not logged)
+   * - ``group_deleted``
+     - the user deleted group
+   * - ``key_changed``
+     - peer's identity.json started publishing another key
+   * - ``key_verified``
+     - the user compared safety numbers with peer and accepted
+   * - ``refused``
+     - an invite or reply was refused, with the reason
+
+Never logged: passphrases, keys, message text, group names (a group is named
+by its id, which the shared directory already shows), and sending or reading
+messages, which would record who talks to whom and when. Each client logs
+what its own user does and sees, so a site that wants every user's events
+in one place collects them from syslog, as it does other logs.
+
 Cryptographic primitives
 ------------------------
 

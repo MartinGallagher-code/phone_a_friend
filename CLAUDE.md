@@ -14,6 +14,9 @@ encryption. It is on PyPI as `phoneafriend` (no separators), the command is
 - `phone_a_friend/legacy.py`: the 0.x primitives (X25519, ChaCha20-Poly1305,
   scrypt), read-only, imported only to migrate 0.x data. Nothing else may
   import them; `tests/test_fips.py` checks.
+- `phone_a_friend/audit.py`: the audit log (PAF-028), one line per security
+  event to syslog or a file; `store.py` and `__main__.py` call
+  `audit.event`, and every event they log is listed in `audit.EVENTS`.
 - `phone_a_friend/store.py`: the shared directory's files (README,
   *Shared-directory layout*) and each user's encrypted `config.enc`.
 - `phone_a_friend/tui.py`: the curses TUI. `phone_a_friend/__main__.py`: the

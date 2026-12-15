@@ -77,6 +77,12 @@ USERS                 │ 09:01 bob: the noodle place on fifth
   listed by conversation, newest first; Enter opens the conversation at the
   message. Esc cancels a search in progress. What is decrypted stays in
   memory: no index is written anywhere.
+* **An audit log** — sign-ins, failed sign-ins, invites, removals, key
+  changes, verifications and refused files, one line each, to syslog
+  (`authpriv`, as `paf`) by default; never passphrases, keys, messages or
+  group names. `PAF_AUDIT=file:PATH` writes a file instead, `PAF_AUDIT=off`
+  nothing. See
+  [Audit log](https://phone-a-friend.readthedocs.io/en/latest/security.html#audit-log).
 * **See who's around** — registered users you have not connected with yet
   are listed under USERS in the left pane; double-click one (or select it
   and press Enter) to send a chat invite.
