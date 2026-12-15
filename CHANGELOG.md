@@ -11,6 +11,16 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.12.2 — 2026-12-15
+
+### Added
+
+- `CLA.md`, a contributor licence agreement: contributors keep their
+  copyright and license their work to the maintainer under any terms, so
+  it can be offered under commercial licences as well as
+  GPL-3.0-or-later (PAF-045). `CONTRIBUTING.md` and the pull request
+  template ask each contributor to agree to it, and the README links them.
+
 ## 2.12.1 — 2026-12-15
 
 ### Changed

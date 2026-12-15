@@ -595,3 +595,12 @@ not suit an organisation, for example to ship paf inside a product under other
 terms, the copyright holder also offers commercial licences, and paid support:
 installation, hardening and certification help, and fixes on a schedule. Ask
 through [GitHub](https://github.com/MartinGallagher-code).
+
+### Contributing
+
+Contributions are welcome. So that they can be offered under both licences,
+each pull request needs its author's agreement to the
+[contributor licence agreement](https://github.com/MartinGallagher-code/phone_a_friend/blob/main/CLA.md);
+you keep the copyright in your work.
+[CONTRIBUTING.md](https://github.com/MartinGallagher-code/phone_a_friend/blob/main/CONTRIBUTING.md)
+says how.
