@@ -209,8 +209,8 @@ Identification and authentication (IA)
        from the Unix account that registered it (AC-2).
    * - IA-2(1), IA-2(2) Multi-factor authentication
      - not met
-     - A passphrase only. Smart cards (CAC/PIV) with the key on the card
-       are PAF-022.
+     - A passphrase only. Sign-in with a CAC or PIV card is proposed in
+       :doc:`smartcard` (PAF-022), not built.
    * - IA-5 Authenticator management
      - paf; not met in part
      - The passphrase is turned into the key that encrypts ``config.enc``
@@ -269,7 +269,8 @@ System and communications protection (SC)
        member, and replaced when a member is removed or leaves; each key
        serves one purpose (SP 800-57 Part 1): the identity key only key
        agreement, the signing key only signatures. There is no forward
-       secrecy: a leaked private key opens past messages (PAF-026).
+       secrecy: a leaked private key opens past messages. A scheme is
+       proposed in :doc:`forward-secrecy` (PAF-026), not built.
    * - SC-13 Cryptographic protection
      - paf and host
      - paf uses only FIPS-approved algorithms (:doc:`security`,
