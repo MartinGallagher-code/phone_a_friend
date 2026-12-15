@@ -6,6 +6,7 @@
 Run with:  python -m unittest discover -s tests -v
 """
 
+import json
 import os
 import shutil
 import sys
@@ -266,7 +267,12 @@ class FlowTest(unittest.TestCase):
         # the config file on disk leaks neither keys nor contacts
         with open(self.shared.config_path("alice"), "rb") as fh:
             raw = fh.read()
-        self.assertNotIn(b"bob", raw)
+        # "bob" is checked outside the blob, and in the blob's bytes: in
+        # its base64 it turns up by chance, about one run in 200
+        wrapper = json.loads(raw)
+        blob = crypto.b64d(wrapper.pop("blob"))
+        self.assertNotIn("bob", json.dumps(wrapper))
+        self.assertNotIn(b"bob", blob)
         self.assertNotIn(a2.config["groups"][gid]["key"].encode(), raw)
 
     # --------------------------------------------------------------- crypto

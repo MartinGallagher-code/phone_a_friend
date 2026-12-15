@@ -41,6 +41,10 @@ How many users a shared directory holds, measured (PAF-036).
 
 - The administrator's guide said paf takes no locks on NFS; since 2.6.6 it
   takes one per user while saving `config.enc`, so NFS locking must stay on.
+- `test_config_encrypted_and_persistent` failed about one run in 200: it
+  looked for "bob" in `config.enc`, whose base64 ciphertext spells it now
+  and then by chance. It now looks in the wrapper's fields and the
+  ciphertext's bytes.
 
 ## 2.6.6 — 2026-12-15
 
