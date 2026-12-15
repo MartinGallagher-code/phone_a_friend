@@ -11,6 +11,40 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.8.0 — 2026-12-15
+
+paf with a screen reader, and a Section 508 conformance report (PAF-033).
+
+### Added
+
+- **"Accessibility (Section 508)"** in the manual (`docs/accessibility.rst`):
+  an Accessibility Conformance Report in the VPAT 2.x Section 508 layout,
+  covering WCAG 2.0 A and AA and the Revised 508 chapters, row by row. It
+  says how each row was tested and what was not, and includes what Orca
+  says on each screen.
+- **`NO_COLOR`.** Set and not empty, the TUI uses no colours
+  (https://no-color.org), except a classification banner's. `man paf` lists
+  it.
+- **`tools/orca_session.py`** runs this checkout's `paf` under Orca in GNOME
+  Terminal on a virtual display, drives it with real keystrokes, and writes
+  down what Orca says (`docs/orca/`). `--baseline REF` runs the same keys on
+  an older `tui.py`.
+
+### Changed
+
+- **A screen reader reads the selection.** After Up or Down, the terminal's
+  cursor sits on the selected sidebar row, so Orca reads it out; any other
+  key puts the cursor back in the input line. Before, Orca said nothing as
+  the selection moved.
+- **The selection is not shown by colour alone.** The selected row in the
+  sidebar and in menus starts with `›`, and is in reverse video when there
+  are no colours.
+- **The manual meets WCAG 2.2 AA's automated checks.** Darker link, code and
+  signature colours and a darker sidebar header, links underlined in
+  running text, larger navigation buttons, and scrolling code blocks and
+  tables reachable with Tab (`docs/_static/`). axe-core finds no violations
+  on any page.
+
 ## 2.7.1 — 2026-12-15
 
 A design for an optional records archive, for the owner to decide on

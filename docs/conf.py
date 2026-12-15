@@ -37,3 +37,7 @@ html_theme = "sphinx_rtd_theme"
 html_theme_options = {
     "collapse_navigation": False,
 }
+# WCAG 2.2 AA fixes to the theme (PAF-033; docs/accessibility.rst)
+html_static_path = ["_static"]
+html_css_files = ["a11y.css"]
+html_js_files = ["a11y.js"]

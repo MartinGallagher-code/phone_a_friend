@@ -925,7 +925,7 @@ class SidebarScrollTest(TuiCase):
         self.assertEqual(sorted(seen), list(range(3, 33)))
         self.assertIn("▼", "\n".join(first[0]))
         self.assertNotIn("▲", "\n".join(first[0]))
-        self.assertIn(" + user29", scr.rendered())
+        self.assertIn(tui.SELECT_MARK + "+ user29", scr.rendered())  # selected, marked
         self.assertIn("▲", scr.rendered())
         # Down from the last row wraps to the first, and its heading shows
         self.assertEqual(app.sel, 3)

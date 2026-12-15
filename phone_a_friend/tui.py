@@ -203,6 +203,9 @@ WELCOME = [
     "",
 ] + KEY_REFERENCE
 
+#: Marks the selected row, in the sidebar and in menus, so the selection is
+#: not shown by colour alone (PAF-033)
+SELECT_MARK = "›"
 CP_HEADER = 1
 CP_SELECT = 2
 CP_UNREAD = 3
@@ -384,6 +387,14 @@ class App:
         self._side_rows = 0  # sidebar rows on screen
         self._layout: Optional[Tuple[int, int, int]] = None  # rows, cols, leftw
         self._cursor_at = (0, 0)
+        # PAF-033: after Up or Down the terminal's cursor sits on the
+        # selected sidebar row, so a screen reader reads that row out; any
+        # other key puts it back on the input line
+        self._sidebar_focus = False
+        # how the selection looks besides its mark: the CP_SELECT bar, or
+        # reverse video when there are no colours (PAF-033)
+        self._select_attr = curses.A_REVERSE
+        self._sel_row: Optional[int] = None
         self._clock = time.time
         self.highlight: Optional[str] = None  # a search hit's file name
         self._jump = False  # scroll to it at the next draw
@@ -412,7 +423,11 @@ class App:
             curses.mouseinterval(CLICK_MS)
         except curses.error:
             pass
-        if curses.has_colors():
+        # NO_COLOR (https://no-color.org): no colours, so the terminal's own
+        # text colour throughout; the selection keeps its mark and reverse
+        # video (PAF-033). A classification banner keeps its colours: a
+        # site's marking rules may require them.
+        if curses.has_colors() and not os.environ.get("NO_COLOR"):
             curses.use_default_colors()
             curses.init_pair(CP_HEADER, curses.COLOR_CYAN, -1)
             curses.init_pair(CP_SELECT, curses.COLOR_BLACK, curses.COLOR_CYAN)
@@ -420,6 +435,7 @@ class App:
             curses.init_pair(CP_STATUS, curses.COLOR_BLACK, curses.COLOR_WHITE)
             curses.init_pair(CP_SENDER, curses.COLOR_GREEN, -1)
             curses.init_pair(CP_DIM, curses.COLOR_BLUE, -1)
+            self._select_attr = curses.color_pair(CP_SELECT)
         if self.banner:
             text, color = self.banner
             attr = curses.A_BOLD | curses.A_REVERSE
@@ -624,6 +640,7 @@ class App:
         scrolling so that the selection is on screen."""
         self._row_map = {}
         self._side_rows = height
+        self._sel_row = None
         n = len(self.items)
         top = min(self.top, max(0, n - height))
         top = max(min(top, self.sel), self.sel - height + 1, 0)
@@ -634,8 +651,11 @@ class App:
             kind, data = self.items[idx]
             label, attr = self._sidebar_label(kind, data)
             if idx == self.sel and kind != "hdr":
-                attr = curses.color_pair(CP_SELECT)
-                label = pad(label, leftw - 1)
+                # not by colour alone (PAF-033): a mark, and reverse video
+                # if there are no colours
+                attr = self._select_attr
+                label = pad(SELECT_MARK + label[1:], leftw - 1)
+                self._sel_row = y
             else:
                 label = clip(label, leftw - 1)
             _put(scr, y, 0, label, attr)
@@ -835,8 +855,11 @@ class App:
         _put(scr, rows - 1, 0, text, curses.color_pair(CP_STATUS))
 
     def _place_cursor(self, scr) -> None:
+        at = self._cursor_at
+        if self._sidebar_focus and self._sel_row is not None:
+            at = (self._sel_row, 0)
         try:
-            scr.move(*self._cursor_at)
+            scr.move(*at)
         except curses.error:
             pass
 
@@ -844,6 +867,7 @@ class App:
     def _handle_key(self, scr, key: Key) -> bool:
         """Act on a key; False means quit."""
         self._last_activity = self._clock()
+        self._sidebar_focus = key in (curses.KEY_UP, curses.KEY_DOWN)
         if isinstance(key, str):
             self._insert(key)
             return True
@@ -1473,10 +1497,12 @@ class App:
              curses.A_BOLD)
         for r in range(h - 2):
             i = first + r
-            text = pad(" " + (lines[i] if i < len(lines) else ""), inner)
+            mark = SELECT_MARK if i == chosen else " "
+            text = pad(mark + (lines[i] if i < len(lines) else ""), inner)
             _put(scr, y0 + 1 + r, x0, "│" + text + "│")
             if i == chosen:
-                _put(scr, y0 + 1 + r, x0 + 1, text, curses.color_pair(CP_SELECT))
+                _put(scr, y0 + 1 + r, x0 + 1, text,
+                     self._select_attr)
         _put(scr, y0 + h - 1, x0, "└" + "─" * inner + "┘")
         if first > 0:
             _put(scr, y0, x0 + w - 2, "▲")

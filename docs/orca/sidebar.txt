@@ -1,0 +1,8 @@
+== press Down
+  says: ›+ carol                 │ Click a chat or group to open it. Double-click
+== press Down
+  says: › bob ●1                 │  72 ─ characters
+== press Up
+  says: ›+ carol                 │ Click a chat or group to open it. Double-click
+== press Escape
+  says: escape

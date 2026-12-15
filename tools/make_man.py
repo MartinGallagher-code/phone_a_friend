@@ -40,6 +40,9 @@ ENVIRONMENT = [
      "1 to refuse to run unless OpenSSL is in FIPS mode."),
     ("PAF_FIPS_WARNING",
      "0 to silence the warning printed when OpenSSL is not in FIPS mode."),
+    ("NO_COLOR",
+     "Set and not empty: the TUI uses no colours but a classification "
+     "banner's (https://no-color.org)."),
 ]
 
 FILES = [
@@ -102,8 +105,11 @@ def render() -> str:
     sub = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
     helps = {c.dest: c.help for c in sub._choices_actions}
     lines = [
+        # the page's own licence header, not this file's
+        # REUSE-IgnoreStart
         '.\\" SPDX-License-Identifier: GPL-3.0-or-later',
         '.\\" SPDX-FileCopyrightText: 2026 Martin J. Gallagher',
+        # REUSE-IgnoreEnd
         '.\\" Written by tools/make_man.py from paf\'s own parser: do not edit.',
         f'.TH PAF 1 "{changelog_date()}" "phoneafriend {__version__}" "User Commands"',
         ".SH NAME",

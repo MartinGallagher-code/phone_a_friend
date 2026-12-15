@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Martin J. Gallagher
 
 """paf(1), written by tools/make_man.py from paf's own parser (PAF-035):
-it names every command, option and PAF_* variable there is."""
+it names every command, option and PAF_* variable there is, and NO_COLOR."""
 
 import argparse
 import glob
@@ -62,7 +62,7 @@ class ManPageTest(unittest.TestCase):
         read = set()
         for path in glob.glob(os.path.join(ROOT, "phone_a_friend", "*.py")):
             with open(path, encoding="utf-8") as fh:
-                read.update(re.findall(r"\bPAF_[A-Z_]+\b", fh.read()))
+                read.update(re.findall(r"\b(?:PAF_[A-Z_]+|NO_COLOR)\b", fh.read()))
         documented = {name for name, _ in make_man.ENVIRONMENT}
         self.assertEqual(read, documented)
 

@@ -1,0 +1,37 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-FileCopyrightText: 2026 Martin J. Gallagher */
+
+/* WCAG 2.2 AA fixes to the Read the Docs theme's colours (PAF-033), found
+   by axe-core. Each colour here has at least 4.5:1 against its background. */
+
+/* links: darker blue, and underlined in running text, so a link is not
+   told apart by colour alone (1.4.1) */
+a, a:visited { color: #1f5f8b; }
+.rst-content p a, .rst-content li a, .rst-content td a, footer a { text-decoration: underline; }
+.wy-nav-content a.headerlink { text-decoration: none; }
+
+/* inline code, signatures and the footer's grey text */
+.rst-content code.literal, .rst-content tt.literal { color: #b03021; }
+/* the theme's selectors for these are long; !important is shorter */
+.rst-content dl:not(.docutils) > dt, .rst-content dl:not(.docutils) > dt .sig-param,
+.rst-content dl:not(.docutils) > dt .sig-param .pre { color: #1f5f8b !important; }
+.rst-content .admonition-title { background: #1f5f8b !important; }
+.rst-content dl:not(.docutils) dt .sig-paren,
+.rst-content dl:not(.docutils) dt .property,
+.rst-content dl:not(.docutils) dt em.property { color: #1d6b3f; }
+.rst-content .viewcode-link, .rst-content .viewcode-back,
+footer, .rst-footer-buttons, .wy-breadcrumbs-aside a { color: #4d4d4d; }
+
+/* the sidebar's header behind the project name and search box */
+.wy-side-nav-search, .wy-nav-top { background-color: #1f5f8b; }
+.wy-side-nav-search > a, .wy-side-nav-search .wy-dropdown > a,
+.wy-side-nav-search > div.version { color: #ffffff; }
+.wy-menu-vertical a { color: #e6e6e6; }
+.wy-menu-vertical li.current a, .wy-menu-vertical li.on a { color: #404040; }
+.wy-menu-vertical header, .wy-menu-vertical p.caption { color: #8fc6ef; }
+
+/* the navigation's expand buttons: at least 24 by 24 CSS pixels (2.5.8) */
+.wy-menu-vertical li button.toctree-expand {
+  min-width: 24px; min-height: 24px;
+  position: relative; top: -1px;  /* clear of the next row */
+}

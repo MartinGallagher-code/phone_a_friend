@@ -1,0 +1,18 @@
+== press Return
+  says: return
+  says: CHATS                    │ chat with bob
+        › bob                    │ ────────────────────────────────────────────────────────────────────────
+        GROUPS                   │
+        USERS                    │
+         + carol                 │
+        [21 empty rows]
+                                 │ 15:36 bob: hello from bob
+                                 │ ────────────────────────────────────────────────────────────────────────
+                                 │ >
+== type '/nosuch'
+  says:  /
+  echo: /nosuch
+== press Return
+  says: return
+  says: [1 empty row]
+         commands: /invite /unfriend /verify /group /ginvite /gremove /leave /rename /delete /
