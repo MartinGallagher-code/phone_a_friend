@@ -9,7 +9,7 @@ encryption. It is on PyPI as `phoneafriend` (no separators), the command is
 `paf`, and the import package is `phone_a_friend`.
 
 - `phone_a_friend/crypto.py`: FIPS-approved primitives only: P-256 ECDH
-  identity keys, AES-256-GCM, HKDF-SHA256, sealed invites, and the
+  identity keys and separate ECDSA signing keys, AES-256-GCM, HKDF-SHA256, sealed invites, and the
   PBKDF2-HMAC-SHA256 key that protects each user's config (PAF-003).
 - `phone_a_friend/legacy.py`: the 0.x primitives (X25519, ChaCha20-Poly1305,
   scrypt), read-only, imported only to migrate 0.x data. Nothing else may
@@ -159,6 +159,10 @@ whose version is not greater than its base branch's. This file's own section on 
 version says where it is written.
 
 The board: https://claude.ai/artifact/HrB3RpVpqGGQS7UZgZsMJm
+
+The owner allows writes to the board's database without asking:
+`.claude/settings.json` allows `db_write_files`, `db_write` and
+`db_str_replace` (PAF-038), so sync the board as part of the work.
 
 ## Bundling this repo
 

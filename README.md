@@ -148,9 +148,16 @@ USERS                 │ 09:01 bob: the noodle place on fifth
   that 0.x wrote with X25519, ChaCha20-Poly1305 and scrypt are migrated, not
   dropped: see
   [Migrating from 0.x](https://phone-a-friend.readthedocs.io/en/latest/security.html#migrating-from-0-x).
-* Out of scope: forward secrecy/key rotation; authenticating each
-  *message* beyond conversation-key possession (anyone holding a group's key
-  can write as any member of it); a user's *first* key, which is taken from
+* Every message is signed with its sender's signing key (ECDSA P-256,
+  since 2.5: a key of its own, never the key-agreement key, as SP 800-57
+  asks, tied to the identity key by a notice only its holder could sign), so
+  a group member cannot write as another: a message whose signature is not
+  its sender's shows as refused, and so does one with no signature dated
+  after its sender began signing; an older one (from before 2.5) is marked
+  `(unsigned)`. See
+  [Signed messages](https://phone-a-friend.readthedocs.io/en/latest/security.html#signed-messages).
+* Out of scope: forward secrecy; unsigned messages, which prove only that
+  their writer holds the conversation's key; a user's *first* key, which is taken from
   their `identity.json` on trust, so compare safety numbers for anyone who
   matters; traffic analysis (filenames reveal timing; file ownership and
   counts are visible, below); and cutting a removed member off from a group

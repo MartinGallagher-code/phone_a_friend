@@ -11,6 +11,57 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.5.0 — 2026-12-15
+
+Every message is signed by its sender (PAF-025).
+
+### Added
+
+- **Signed messages.** Every message paf sends carries an ECDSA signature
+  (P-256, SHA-256; FIPS 186-5) by its sender's signing key, inside the
+  encryption. It covers the conversation, the file's name, and the sender,
+  time and text. Each reader checks it against the key it holds for the
+  sender, so a member who holds a group's key can no longer write in it as
+  another member, change someone's message, or copy it into another file or
+  conversation. A message that fails shows as `?` with "refused a message
+  claiming to be from alice: …" in place of its text, in the TUI, `paf read`
+  and `paf search`, and is never shown as that sender's.
+- **A signing key for each user**, separate from the identity key, which
+  is used only for key agreement (SP 800-57 Part 1: one key, one purpose).
+  It is made at registration, or at the first log-in with 2.5, kept in
+  `config.enc`, and published in `identity.json` as `"sign_pub"`. Each
+  client sends each contact a *signing key notice*, signed under the ECDH
+  secret of the two, so a contact's signing key is tied to the identity key
+  safety numbers verify and is pinned; a changed `identity.json` does not
+  move it. Members who are not contacts are checked against the key their
+  `identity.json` publishes, taken on trust the first time it is seen and
+  kept until their identity key changes. `identity.json` lists the feature
+  `"signed-messages"`.
+- **`message_refused`** in the audit log, once per refused message, with
+  the group or chat, the file and the reason; and **`signing_key_received`**
+  when a contact's signing key is pinned.
+- `docs/security.rst`, *Signed messages* and *The signing key*; the
+  signature in its table of algorithms; the message format and
+  `"sign_pub"` in `docs/storage.rst`.
+
+### Changed
+
+- **A message with no signature is refused once its sender signs.** Each
+  client records when it began signing every message (`"signs_since"` in
+  `identity.json`, and `"since"` in the signing key notice, pinned with the
+  key); an unsigned message claiming to be from that user and dated from
+  then on is refused, so a member cannot write as another by leaving the
+  signature out. One dated before then, or from someone on an older paf,
+  shows `(unsigned)` after the sender's name: it proves only that its
+  writer holds the conversation's key. Upgrade every device: an older paf's
+  messages from a user who signs are refused. Older clients read signed
+  messages as before.
+- `.claude/settings.json` lets Claude Code write the ticket board's
+  database (`db_write_files`, `db_write`, `db_str_replace`) without asking,
+  at the owner's request (PAF-038).
+- The website no longer says paf has no key rotation (groups have had it
+  since 2.4.0), and its table of protections lists message signatures.
+
 ## 2.4.0 — 2026-12-15
 
 A group's key changes when someone is removed or leaves (PAF-024).

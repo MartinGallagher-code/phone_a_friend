@@ -96,19 +96,25 @@ WHAT = {
     "group_removed": "group removal notice",
     "group_rekey": "group key change",
     "group_left": "group leave notice",
+    "sign_key": "signing key notice",
 }
 #: Replies that carry no key, so that only a signature (or, from a client
 #: older than 2.1, which signs nothing, the file's owner) shows who sent them.
 SIGNED = {
     "contact_decline", "group_accept", "group_decline",
     "contact_removed", "group_removed", "group_rekey", "group_left",
+    "sign_key",
 }
 #: Replies signed with the group key as well, so only a member can send one,
 #: and refused unsigned, whoever owns the file.
 GROUP_SIGNED = {"group_removed", "group_rekey", "group_left"}
+#: Replies refused unsigned whoever owns their file: no client before 2.1,
+#: which signs nothing, sends them.
+STRICT = GROUP_SIGNED | {"sign_key"}
 #: What this client can do, published in identity.json for others to see:
-#: "group-rekey" takes a new group key (PAF-024).
-FEATURES = ["group-rekey"]
+#: "group-rekey" takes a new group key (PAF-024); "signed-messages" signs
+#: its messages and takes a signing key notice (PAF-025).
+FEATURES = ["group-rekey", "signed-messages"]
 #: Every kind of reply.
 REPLIES = SIGNED | {"contact_accept"}
 
@@ -186,6 +192,7 @@ FIELDS = {
     "group_removed": ("from", "group_id"),
     "group_rekey": ("from", "group_id", "group_key"),
     "group_left": ("from", "group_id"),
+    "sign_key": ("from", "sign_pub"),
 }
 
 
@@ -227,6 +234,34 @@ def _auth_data(payload: dict) -> bytes:
 
 def _msg_filename() -> str:
     return f"{time.time_ns():020d}-{secrets.token_hex(4)}.json"
+
+
+def _message_sig_data(aad: bytes, fname: str, msg: dict) -> bytes:
+    """What a message's signature covers (PAF-025): its conversation (by its
+    AAD), its file name, so it cannot be copied into another file, and its
+    sender, time and text."""
+    return json.dumps(
+        ["paf-msg-sig-v1", aad.hex(), fname, msg["from"], msg["ts"], msg["text"]]
+    ).encode()
+
+
+def _number(value) -> Optional[float]:
+    """``value`` as a float if it is a number (not a bool), else None."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value)
+
+
+def sender_label(msg: dict) -> str:
+    """Who a loaded message is from, as it is to be shown: the sender's name,
+    with "(unsigned)" after it for a message that carries no signature (one
+    written by paf before 2.5.0), and "?" for one that was refused."""
+    sender = msg.get("from")
+    if not isinstance(sender, str):
+        return "?"
+    if msg.get("auth") == "unsigned":
+        return f"{sender} (unsigned)"
+    return sender
 
 
 def _ts_of(filename: str) -> float:
@@ -335,12 +370,34 @@ class Session:
         config.setdefault("key_changes", {})  # contact -> new key, not taken
         self.priv = crypto.private_key_from_bytes(crypto.b64d(config["priv"]))
         self.pub = crypto.public_key_bytes(self.priv)
+        # PAF-025: messages are signed with a key of their own, never the
+        # key-agreement key (SP 800-57: one key, one purpose)
+        config.setdefault("signing", {})     # contact -> their signing key
+        config.setdefault("sign_sent", {})   # contact -> our key we sent them
+        config.setdefault("sign_since", {})  # contact -> when they began signing
+        # anyone else -> {"pub", "sign_pub", "since"}, as their identity.json
+        # first showed them: kept while their identity key stays the same
+        config.setdefault("signing_seen", {})
+        self._new_sign_key = "sign_priv" not in config
+        if self._new_sign_key:
+            config["sign_priv"] = crypto.b64e(
+                crypto.private_key_bytes(crypto.generate_private_key())
+            )
+            # from now on every message of ours is signed: an unsigned one
+            # dated after this is not ours, and is refused
+            config["signs_since"] = time.time()
+        self.sign_priv = crypto.private_key_from_bytes(
+            crypto.b64d(config["sign_priv"])
+        )
+        self.sign_pub = crypto.public_key_bytes(self.sign_priv)
+        self.signs_since = _number(config.get("signs_since")) or 0.0
         self._legacy = None  # the 0.x X25519 key, loaded when first needed
         self._hidden_dm: Dict[str, str] = {}  # contact -> hidden DM directory
         self._moved_dm: set = set()  # contacts whose old directory we emptied
         self._notices: List[str] = []  # from list_invites: take_notices()
         self._ident_seen: Dict[str, tuple] = {}  # check_contact_keys' cache
         self._recorded: set = set()  # (gid, key) we hold a member record for
+        self._refused_msgs: set = set()  # (target, file) of refused messages logged
 
     # ------------------------------------------------------------ accounts
     @staticmethod
@@ -388,6 +445,8 @@ class Session:
             "name": self.name,
             "v": crypto.FORMAT,
             "pub": crypto.b64e(self.pub),
+            "sign_pub": crypto.b64e(self.sign_pub),
+            "signs_since": self.signs_since,
             "features": FEATURES,
         }
         if "legacy_pub" in self.config:
@@ -445,15 +504,24 @@ class Session:
         session._salt = salt
         session._iterations = iterations
         shared.harden()
-        if migrated:
+        if migrated or session._new_sign_key:
             session.save_config()
         try:
             ident = shared.read_identity(name)
-            published = (ident.get("pub"), ident.get("features"))
+            published = (
+                ident.get("pub"), ident.get("sign_pub"), ident.get("signs_since"),
+                ident.get("features"),
+            )
         except (StoreError, AttributeError):
             published = None
-        if published != (crypto.b64e(session.pub), FEATURES):
+        mine = (
+            crypto.b64e(session.pub), crypto.b64e(session.sign_pub),
+            session.signs_since, FEATURES,
+        )
+        if published != mine:
             session._write_identity()
+        if not migrated:
+            session.announce_signing_key()
         if migrated:
             session.migrate()
         audit.event("login", name)
@@ -631,6 +699,10 @@ class Session:
         """Drop what we kept about a contact besides their key."""
         self.config["verified"].pop(name, None)
         self.config["key_changes"].pop(name, None)
+        self.config["signing"].pop(name, None)
+        self.config["sign_sent"].pop(name, None)
+        self.config["sign_since"].pop(name, None)
+        self.config["signing_seen"].pop(name, None)
         self._hidden_dm.pop(name, None)
         self._moved_dm.discard(name)
         self._ident_seen.pop(name, None)
@@ -766,7 +838,7 @@ class Session:
                     f"it is not signed with {sender}'s key"
                 )
         elif kind in SIGNED and (
-            kind in GROUP_SIGNED or not self._owner_proves(sender)
+            kind in STRICT or not self._owner_proves(sender)
         ):
             return (
                 f"ignored an unsigned {what} from {sender}: nothing shows it "
@@ -847,12 +919,16 @@ class Session:
             raise StoreError(f"{name}'s key changed again — /verify {name}")
         if changed:
             self.config["contacts"][name] = current
+            self.config["signing"].pop(name, None)
+            self.config["sign_sent"].pop(name, None)
             self._hidden_dm.pop(name, None)
             self._moved_dm.discard(name)
             self._push_invite(name, crypto.b64d(current))
         self.config["key_changes"].pop(name, None)
         self.config["verified"][name] = current
         self.save_config()
+        if changed:
+            self.announce_signing_key(name)
         audit.event(
             "key_verified", self.name, peer=name, new_key="yes" if changed else "no"
         )
@@ -1045,6 +1121,8 @@ class Session:
         self._discard(os.path.join(self.shared.invites_dir(self.name), fname))
         if payload["type"] == "group":
             self._ensure_member_record(payload["group_id"])
+        else:
+            self.announce_signing_key(sender)
         audit.event(
             "invite_accepted", self.name, peer=sender, kind=payload["type"],
             group=payload.get("group_id"),
@@ -1419,6 +1497,7 @@ class Session:
                     self._add_contact(sender, payload["from_pub"])
                     audit.event("reply_accepted", self.name, peer=sender, kind="contact")
                     notices.append(f"{sender} accepted your chat invite")
+                    self.announce_signing_key(sender)
             elif kind == "contact_decline":
                 self._clear_pending("contact", sender)
                 audit.event("reply_declined", self.name, peer=sender, kind="contact")
@@ -1455,6 +1534,11 @@ class Session:
                     notices.append(notice)
             elif kind == "group_left":
                 notices.append(self._take_leave(payload))
+            elif kind == "sign_key":
+                refused = self._take_sign_key(payload)
+                if refused is not None:
+                    audit.event("refused", self.name, file=fname, reason=refused)
+                    warnings.append(refused)
             else:  # group_removed
                 group = self.config["groups"].pop(payload["group_id"])
                 audit.event(
@@ -1478,10 +1562,107 @@ class Session:
         if kind in ("contact_decline", "group_accept", "group_decline"):
             gid = None if kind == "contact_decline" else payload.get("group_id")
             return self._has_pending(kind.split("_")[0], sender, gid)
-        if kind == "contact_removed":
+        if kind in ("contact_removed", "sign_key"):
             return sender in self.config["contacts"]
         # group_removed, group_rekey, group_left
         return payload.get("group_id") in self.config["groups"]
+
+    # ------------------------------------------------------ signing keys
+    def announce_signing_key(self, only: Optional[str] = None) -> None:
+        """Send our signing key to each contact (or only ``only``) that has
+        not had it, as a reply signed under our ECDH secret with them, which
+        ties the signing key to the identity key they hold for us, the one
+        safety numbers verify (PAF-025). Asks back (``"need"``) a contact
+        whose own we lack, if their paf signs messages. A paf before 2.5
+        drops the notice unread."""
+        mine = crypto.b64e(self.sign_pub)
+        sent = False
+        for name in sorted(self.config["contacts"]) if only is None else [only]:
+            need = name not in self.config["signing"] and self._signs(name)
+            if self.config["sign_sent"].get(name) == mine and not need:
+                continue
+            try:
+                pub = self._peer_pub(name, self.config["contacts"][name])
+            except StoreError:
+                continue  # still on 0.x: it could not read the notice
+            notice = {"type": "sign_key", "from": self.name, "sign_pub": mine,
+                      "since": self.signs_since, "need": need}
+            self._drop_sealed(
+                self.shared.replies_dir(name), crypto.b64e(pub),
+                self._signed(notice, pub),
+            )
+            self.config["sign_sent"][name] = mine
+            sent = True
+        if sent:
+            self.save_config()
+
+    def _signs(self, name: str) -> bool:
+        """Whether ``name``'s paf signs its messages, by their identity.json."""
+        try:
+            features = self.shared.read_identity(name).get("features")
+        except (StoreError, AttributeError):
+            return False
+        return isinstance(features, list) and "signed-messages" in features
+
+    def _take_sign_key(self, payload: dict) -> Optional[str]:
+        """Pin a contact's signing key from their signed notice; returns a
+        refusal, or None. Sends ours back if they asked for it."""
+        sender = payload["from"]
+        try:
+            ok = crypto.is_public_key(crypto.b64d(payload["sign_pub"]))
+        except ValueError:
+            ok = False
+        since = _number(payload.get("since"))
+        if not ok or since is None:
+            return f"refused a signing key notice from {sender}: the key is not valid"
+        self.config["sign_since"][sender] = since
+        if self.config["signing"].get(sender) != payload["sign_pub"]:
+            self.config["signing"][sender] = payload["sign_pub"]
+            audit.event("signing_key_received", self.name, peer=sender)
+        if payload.get("need") is True:
+            self.config["sign_sent"].pop(sender, None)
+            self.announce_signing_key(sender)
+        return None
+
+    def _signer(self, name: str) -> Tuple[bytes, float]:
+        """(the key ``name``'s messages are checked against, the time from
+        which they sign every message): ours; a contact's, from their signed
+        notice; otherwise, for someone who is not a contact (or whose notice
+        has not come yet), what their identity.json publishes, on trust, as
+        their identity key is. StoreError if they have no signing key."""
+        if name == self.name:
+            return self.sign_pub, self.signs_since
+        pinned = self.config["signing"].get(name)
+        try:
+            if pinned is not None:
+                raw = crypto.b64d(pinned)
+                since = _number(self.config["sign_since"].get(name))
+            else:
+                raw, since = self._seen_signer(name)
+        except (KeyError, TypeError, ValueError, AttributeError) as exc:
+            raise StoreError(f"no signing key for {name}") from exc
+        if not crypto.is_public_key(raw):
+            raise StoreError(f"no signing key for {name}")
+        return raw, since or 0.0
+
+    def _seen_signer(self, name: str) -> Tuple[bytes, Optional[float]]:
+        """The signing key of someone whose notice we do not hold, from their
+        identity.json the first time it shows one, and kept: an
+        identity.json that later drops it (rewritten by an older paf) or
+        shows another does not move it, unless their identity key changed
+        too (they registered again). Raises KeyError, ValueError and the
+        like when there is none."""
+        ident = self.shared.read_identity(name)
+        seen = self.config["signing_seen"].get(name)
+        if not isinstance(seen, dict) or seen.get("pub") != ident.get("pub"):
+            seen = {"pub": ident["pub"], "sign_pub": ident["sign_pub"],
+                    "since": _number(ident.get("signs_since"))}
+            if not crypto.is_public_key(crypto.b64d(seen["sign_pub"])):
+                raise ValueError("not a signing key")
+            # kept with the next save of the config, not written now:
+            # reading (a search) writes nothing
+            self.config["signing_seen"][name] = seen
+        return crypto.b64d(seen["sign_pub"]), _number(seen.get("since"))
 
     def _has_pending(self, kind: str, to, gid: Optional[str] = None) -> bool:
         """Whether we sent ``to`` an invite of this kind, still unanswered:
@@ -1825,14 +2006,15 @@ class Session:
         if kind == "grp" and self.group_deleted_until(target) is not None:
             raise StoreError("that group has been deleted - it is read-only")
         _make_dir(directory, DROP_DIR_MODE)
+        fname = _msg_filename()
         msg = {"from": self.name, "ts": time.time(), "text": text}
+        sig = crypto.sign(self.sign_priv, _message_sig_data(aad, fname, msg))
+        msg["sig"] = crypto.b64e(sig)
         blob = crypto.sym_encrypt(key, json.dumps(msg).encode(), aad)
         _atomic_write(
-            os.path.join(directory, _msg_filename()),
-            _wrap("blob", blob),
-            PUBLIC_FILE_MODE,
+            os.path.join(directory, fname), _wrap("blob", blob), PUBLIC_FILE_MODE
         )
-        return msg
+        return dict(msg, auth="signed")
 
     def list_message_files(self, kind: str, target: str) -> List[str]:
         names = set()
@@ -1848,6 +2030,11 @@ class Session:
     ) -> Dict[str, dict]:
         """Decrypt the given message files; undecryptable files are skipped.
 
+        Each message's signature is checked (:meth:`_vet_message`): a
+        message gets ``"auth"``, which is ``"signed"``, ``"unsigned"`` or
+        ``"refused"``; a refused one is replaced by a notice with no
+        ``"from"``, so it is never shown as its claimed sender's.
+
         A message 0.x wrote is read with the 0.x key; if it is one of ours
         and the conversation has a current key, it is re-encrypted in place
         (only its owner may replace a file in the sticky directory)."""
@@ -1862,6 +2049,7 @@ class Session:
             # PAF-024: what was sent before a key change opens with an old key
             keys = [crypto.group_message_key(k, target) for k in self._group_keys(target)]
         legacy_key = None
+        pubs: Dict[str, Optional[bytes]] = {}
         out: Dict[str, dict] = {}
         for fname in filenames:
             path = self._message_path(dirs, fname)
@@ -1884,7 +2072,7 @@ class Session:
                     continue
                 msg = json.loads(plain)
                 if isinstance(msg, dict) and "text" in msg:
-                    out[fname] = msg
+                    out[fname] = self._vet_message(kind, target, aad, fname, msg, pubs)
                     if (
                         version is None
                         and key is not None
@@ -1897,6 +2085,70 @@ class Session:
             ):
                 continue
         return out
+
+    def _vet_message(
+        self, kind: str, target: str, aad: bytes, fname: str, msg: dict,
+        pubs: Dict[str, Optional[Tuple[bytes, float]]],
+    ) -> dict:
+        """A decrypted message as it is to be shown (PAF-025).
+
+        One whose signature is not its claimed sender's, by the signing key
+        we hold for them (:meth:`_signer`), is refused: it comes back as a
+        notice with no sender, and the refusal is logged once. So is one
+        with no signature dated after its sender began signing every
+        message. One with no signature from before then, or from someone
+        whose paf does not sign (older than 2.5), is marked ``"unsigned"``.
+        ``pubs`` caches each sender's key for one call."""
+        sender = msg.get("from")
+        named = isinstance(sender, str) and bool(SAFE_NAME.match(sender))
+        ts = _number(msg.get("ts"))
+        if ts is None:
+            ts = _ts_of(fname)
+        if named and sender not in pubs:
+            try:
+                pubs[sender] = self._signer(sender)
+            except StoreError:
+                pubs[sender] = None
+        signer = pubs.get(sender) if named else None
+        reason = None
+        if "sig" not in msg:
+            if signer is None or ts < signer[1]:
+                return dict(msg, auth="unsigned")
+            since = time.strftime("%Y-%m-%d", time.localtime(signer[1]))
+            reason = (
+                f"it is not signed, and {sender} has signed every message "
+                f"since {since}"
+            )
+        elif not named:
+            reason = "it names no sender"
+        elif kind == "dm" and sender not in (self.name, target):
+            reason = "the sender is not in this chat"
+        else:
+            pub = None if signer is None else signer[0]
+            try:
+                good = pub is not None and crypto.verify(
+                    pub, _message_sig_data(aad, fname, msg), crypto.b64d(msg["sig"])
+                )
+            except (KeyError, TypeError, ValueError, AttributeError):
+                good = False
+            if pub is None:
+                reason = f"there is no signing key for {sender}"
+            elif not good:
+                reason = f"it is not signed by {sender}'s signing key"
+        if reason is None:
+            return dict(msg, auth="signed")
+        if (target, fname) not in self._refused_msgs:
+            self._refused_msgs.add((target, fname))
+            where = {"group": target} if kind == "grp" else {"chat": target}
+            audit.event(
+                "message_refused", self.name, peer=sender if named else None,
+                file=fname, reason=reason, **where,
+            )
+        claimed = sender if named else "someone"
+        return {
+            "ts": ts, "auth": "refused",
+            "text": f"[refused a message claiming to be from {claimed}: {reason}]",
+        }
 
     @staticmethod
     def _reencrypt(path: str, key: bytes, plain: bytes, aad: bytes) -> None:

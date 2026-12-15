@@ -95,7 +95,7 @@ class RemovalTest(RekeyCase):
         # carol logs in with 2.4: her identity says so again
         Session.login(self.shared, "carol", "pw")
         with open(path) as fh:
-            self.assertEqual(json.load(fh)["features"], ["group-rekey"])
+            self.assertEqual(json.load(fh)["features"], store.FEATURES)
 
     def test_alone_in_the_group(self):
         gid = self.group("bob")

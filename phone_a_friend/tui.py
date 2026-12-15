@@ -80,7 +80,9 @@ import unicodedata
 from typing import Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 from . import crypto
-from .store import GROUP_GRACE_DAYS, TYPING_TTL, Session, StoreError, _ts_of
+from .store import (
+    GROUP_GRACE_DAYS, TYPING_TTL, Session, StoreError, _ts_of, sender_label,
+)
 
 #: A key as :meth:`App._read_key` gives it: a ``str`` for text, an ``int``
 #: for anything else (curses' ``KEY_*`` codes, and control keys such as
@@ -660,16 +662,16 @@ class App:
             jump_line = None
             for fname, m in msgs[-500:]:
                 stamp = time.strftime("%H:%M", time.localtime(m.get("ts", 0)))
-                sender = m.get("from", "?")
-                attr = (
-                    curses.color_pair(CP_SENDER)
-                    if sender == self.s.name
-                    else curses.A_BOLD
-                )
+                if m.get("auth") == "refused":
+                    attr = curses.color_pair(CP_DIM)
+                elif m.get("from") == self.s.name:
+                    attr = curses.color_pair(CP_SENDER)
+                else:
+                    attr = curses.A_BOLD
                 if fname == self.highlight:
                     attr |= curses.A_REVERSE
                     jump_line = len(lines)
-                prefix = f"{stamp} {sender}: "
+                prefix = f"{stamp} {sender_label(m)}: "
                 wrapped = wrap(m.get("text", ""), max(10, width - cells(prefix)))
                 lines.append((prefix + wrapped[0], attr))
                 for cont in wrapped[1:]:
@@ -1201,7 +1203,7 @@ class App:
         start = max(0, at - 15)
         snippet = ("..." if start else "") + text[start:start + 60]
         stamp = time.strftime("%m-%d %H:%M", time.localtime(msg.get("ts", 0)))
-        return f"{stamp} {msg.get('from', '?')}: {snippet}"
+        return f"{stamp} {sender_label(msg)}: {snippet}"
 
     def _rename_group(self, gid: str, name: str) -> None:
         old = self.s.config["groups"][gid]["name"]
