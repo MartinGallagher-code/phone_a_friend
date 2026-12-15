@@ -33,6 +33,9 @@ are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
 - Turning forward secrecy on now asks for paf 2.11 on every device: a 2.10
   device does not read the history of a group whose old keys were deleted.
+- CI's RPM jobs install their build tools with `--nobest`, and try once
+  more from a fresh mirror, so a Rocky mirror caught mid-sync does not fail
+  the build.
 
 ## 2.10.0 — 2026-12-15
 
