@@ -58,6 +58,39 @@ From a checkout:
    pip install -r requirements.txt
    alias paf='python -m phone_a_friend'
 
+Verifying a release
+-------------------
+
+From 2.6.5, every release comes with proof of where it was built, for the
+supply-chain rules a federal site works under (EO 14028, NIST SP 800-218,
+OMB M-22-18):
+
+* **Build provenance** for the sdist, the wheel and ``paf.pyz``: a SLSA
+  provenance attestation, signed through Sigstore with the identity of this
+  repository's ``publish.yml``, saying which commit and which workflow run
+  made the file. GitHub keeps it.
+* **An SBOM**, ``phoneafriend-X.Y.Z.cdx.json`` (CycloneDX 1.5), attached to
+  the release and attested in the same way. It names paf and its one
+  dependency, ``cryptography``, which no file of the release bundles. It
+  also lists each file of the release with its SHA-256 and SHA-512.
+
+To check a file you downloaded, with the GitHub CLI (``gh`` 2.49 or later):
+
+.. code-block:: bash
+
+   gh attestation verify paf.pyz --repo MartinGallagher-code/phone_a_friend
+   gh attestation verify phoneafriend-X.Y.Z-py3-none-any.whl \
+       --repo MartinGallagher-code/phone_a_friend
+   gh attestation verify paf.pyz --repo MartinGallagher-code/phone_a_friend \
+       --predicate-type https://cyclonedx.org/bom   # the SBOM's attestation
+
+Each succeeds only for a file byte for byte as ``publish.yml`` built it on
+GitHub; a file changed afterwards, or built anywhere else, fails. For a
+file from PyPI, ``pip download --no-deps phoneafriend==X.Y.Z`` fetches the
+same wheel and sdist the attestations name. A site that cannot reach
+GitHub can compare the files' SHA-256 with the SBOM's instead, but that
+proves less: the SBOM is then trusted as far as where it came from is.
+
 On a FIPS host
 --------------
 

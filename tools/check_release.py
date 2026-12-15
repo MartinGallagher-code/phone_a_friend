@@ -6,6 +6,7 @@
     python3 tools/check_release.py tag --event EVENT [--ref REF] [--tag TAG] [--sha SHA]
     python3 tools/check_release.py pyz PAF_PYZ TAG
     python3 tools/check_release.py sdist SDIST
+    python3 tools/check_release.py sbom --out SBOM FILE...
 
 tag    What is being published is exactly "v" + phone_a_friend.__version__.
        A published release (EVENT "release") names its tag in TAG, and the
@@ -17,6 +18,10 @@ pyz    "python3 PAF_PYZ --version" runs and names the version TAG names.
 sdist  SDIST, unpacked, holds every file of the checkout's package, tests,
        tools and licences; loads as many tests as the checkout does, none of
        them failing to import; and its suite passes, run from inside it.
+sbom   Write a CycloneDX 1.5 SBOM (JSON) for the release to SBOM: paf, its
+       one dependency (cryptography, which no file of the release bundles)
+       and each FILE (the sdist, the wheel, paf.pyz) with its SHA-256 and
+       SHA-512 (PAF-031).
 
 A check that fails prints one line saying why (as a GitHub error annotation
 under Actions) and exits 1, so the run stops before anything is uploaded.
@@ -26,12 +31,16 @@ package. Standard library only, Python 3.9 or newer.
 
 import argparse
 import ast
+import datetime
+import hashlib
+import json
 import os
 import re
 import subprocess
 import sys
 import tarfile
 import tempfile
+import uuid
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INIT = "phone_a_friend/__init__.py"
@@ -265,6 +274,92 @@ def check_sdist(sdist, root=None, python=None):
         return got, closing
 
 
+PURL = "pkg:pypi/phoneafriend@{}"
+REPO = "https://github.com/MartinGallagher-code/phone_a_friend"
+
+
+def requirements(root=None):
+    """The dependencies pyproject.toml names, as written there."""
+    path = os.path.join(root or ROOT, "pyproject.toml")
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read()
+    found = re.search(r"^dependencies\s*=\s*\[(.*?)\]", text, re.M | re.S)
+    if not found:
+        raise Refused(f"no dependencies list in {path}")
+    return re.findall(r'"([^"]+)"', found.group(1))
+
+
+def file_hashes(path):
+    sha256, sha512 = hashlib.sha256(), hashlib.sha512()
+    with open(path, "rb") as fh:
+        for block in iter(lambda: fh.read(1 << 16), b""):
+            sha256.update(block)
+            sha512.update(block)
+    return [{"alg": "SHA-256", "content": sha256.hexdigest()},
+            {"alg": "SHA-512", "content": sha512.hexdigest()}]
+
+
+def sbom(version, files, root=None, now=None):
+    """A CycloneDX 1.5 SBOM, as a dict, for release ``version`` made of
+    ``files``. Its serial number is derived from the files' hashes, so the
+    same files give the same number."""
+    if not files:
+        raise Refused("no files to describe in the SBOM")
+    main = PURL.format(version)
+    deps = []
+    for requirement in requirements(root):
+        name = re.match(r"[A-Za-z0-9._-]+", requirement).group(0).lower()
+        deps.append({
+            "type": "library",
+            "bom-ref": f"pkg:pypi/{name}",
+            "name": name,
+            "purl": f"pkg:pypi/{name}",
+            "scope": "required",
+            "description": f"{requirement}: installed beside paf, never bundled with it",
+        })
+    parts = []
+    for path in sorted(files):
+        name = os.path.basename(path)
+        parts.append({
+            "type": "file",
+            "bom-ref": f"file:{name}",
+            "name": name,
+            "version": version,
+            "hashes": file_hashes(path),
+        })
+    digest = "|".join(p["hashes"][0]["content"] for p in parts)
+    when = (now or datetime.datetime.now(datetime.timezone.utc)).replace(microsecond=0)
+    return {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.5",
+        "serialNumber": "urn:uuid:" + str(uuid.uuid5(uuid.NAMESPACE_URL, f"{main}#{digest}")),
+        "version": 1,
+        "metadata": {
+            "timestamp": when.isoformat().replace("+00:00", "Z"),
+            "tools": {"components": [{
+                "type": "application", "name": "tools/check_release.py", "version": version,
+            }]},
+            "component": {
+                "type": "application",
+                "bom-ref": main,
+                "name": "phoneafriend",
+                "version": version,
+                "purl": main,
+                "description": "phone_a_friend (paf): serverless encrypted chat "
+                               "over a shared Linux directory",
+                "licenses": [{"license": {"id": "GPL-3.0-or-later"}}],
+                "externalReferences": [{"type": "vcs", "url": REPO}],
+            },
+        },
+        "components": deps + parts,
+        "dependencies": [
+            {"ref": main, "dependsOn": [d["bom-ref"] for d in deps]},
+        ] + [{"ref": d["bom-ref"], "dependsOn": []} for d in deps] + [
+            {"ref": p["bom-ref"], "dependsOn": [main]} for p in parts
+        ],
+    }
+
+
 def set_output(**values):
     path = os.environ.get("GITHUB_OUTPUT")
     if path:
@@ -301,6 +396,9 @@ def main(argv=None):
     pyz.add_argument("tag")
     sdist = sub.add_parser("sdist", help="the sdist is complete and its suite passes")
     sdist.add_argument("sdist")
+    bom = sub.add_parser("sbom", help="write a CycloneDX SBOM for the release's files")
+    bom.add_argument("--out", required=True, help="where to write it")
+    bom.add_argument("files", nargs="+")
     args = parser.parse_args(argv)
 
     try:
@@ -318,6 +416,15 @@ def main(argv=None):
         elif args.command == "pyz":
             said = check_pyz(args.pyz, args.tag)
             print(f"{args.pyz} is {said}, as {args.tag} says")
+        elif args.command == "sbom":
+            missing = [f for f in args.files if not os.path.isfile(f)]
+            if missing:
+                raise Refused(f"no such file for the SBOM: {missing[0]}")
+            document = sbom(read_version(), args.files)
+            with open(args.out, "w", encoding="utf-8") as fh:
+                json.dump(document, fh, indent=2)
+                fh.write("\n")
+            print(f"{args.out}: CycloneDX SBOM of {len(args.files)} file(s)")
         else:
             count, closing = check_sdist(args.sdist)
             print(f"{os.path.basename(args.sdist)}: complete; {count} tests load; " + " ".join(closing))

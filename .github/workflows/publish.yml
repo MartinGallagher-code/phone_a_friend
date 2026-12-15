@@ -39,6 +39,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
+      version: ${{ steps.tag.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -60,8 +61,60 @@ jobs:
     needs: verify
     uses: ./.github/workflows/ci.yml
 
-  publish:
+  attest:
+    # PAF-031: a CycloneDX SBOM of the release, and build-provenance and
+    # SBOM attestations for the sdist, the wheel and paf.pyz, signed through
+    # Sigstore with this workflow's identity and kept by GitHub. A site
+    # checks them with `gh attestation verify FILE --repo
+    # MartinGallagher-code/phone_a_friend` (README, Releasing to PyPI). On a
+    # release, the SBOM is attached to it too. Nothing is uploaded until
+    # this has passed.
     needs: [verify, ci]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write      # to attach the SBOM to the release
+      id-token: write      # to sign through Sigstore
+      attestations: write  # to store the attestations
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist       # what ci.yml's build job built and tested
+          path: release/
+      - uses: actions/download-artifact@v4
+        with:
+          name: paf.pyz
+          path: release/
+      - name: CycloneDX SBOM of the sdist, the wheel and paf.pyz
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: >-
+          python3 tools/check_release.py sbom
+          --out "release/phoneafriend-$VERSION.cdx.json"
+          release/*.tar.gz release/*.whl release/paf.pyz
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            release/*.tar.gz
+            release/*.whl
+            release/paf.pyz
+      - uses: actions/attest-sbom@v2
+        with:
+          subject-path: |
+            release/*.tar.gz
+            release/*.whl
+            release/paf.pyz
+          sbom-path: release/phoneafriend-${{ needs.verify.outputs.version }}.cdx.json
+      - name: Attach the SBOM to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.verify.outputs.tag }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: gh release upload "$TAG" "release/phoneafriend-$VERSION.cdx.json" --clobber
+
+  publish:
+    needs: [verify, ci, attest]
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
@@ -83,7 +136,7 @@ jobs:
     # Attach the single-file build to the release: the one ci.yml built and
     # ran on Rocky Linux 9, once it says the tag's version.
     if: github.event_name == 'release'
-    needs: [verify, ci]
+    needs: [verify, ci, attest]
     runs-on: ubuntu-latest
     permissions:
       contents: write   # to upload the release asset
