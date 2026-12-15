@@ -8,8 +8,8 @@ client reads and writes plain files in the shared directory and does its own
 encryption. It is on PyPI as `phoneafriend` (no separators), the command is
 `paf`, and the import package is `phone_a_friend`.
 
-- `phone_a_friend/crypto.py`: FIPS-approved primitives only: P-256 ECDH and ECDSA
-  identity keys, AES-256-GCM, HKDF-SHA256, sealed invites, and the
+- `phone_a_friend/crypto.py`: FIPS-approved primitives only: P-256 ECDH
+  identity keys and separate ECDSA signing keys, AES-256-GCM, HKDF-SHA256, sealed invites, and the
   PBKDF2-HMAC-SHA256 key that protects each user's config (PAF-003).
 - `phone_a_friend/legacy.py`: the 0.x primitives (X25519, ChaCha20-Poly1305,
   scrypt), read-only, imported only to migrate 0.x data. Nothing else may

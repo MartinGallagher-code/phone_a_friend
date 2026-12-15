@@ -47,7 +47,8 @@ Clients before 2.4 read only ``.json`` files there, so they pass these by.
 Each record is written once per group key, so a group whose key has changed
 holds one per member for each key they have held. ``identity.json`` also
 lists what its user's client can do, ``"features"``: ``"group-rekey"`` from
-2.4.
+2.4, ``"signed-messages"`` from 2.5; and since 2.5 the user's public signing
+key, ``"sign_pub"`` (:doc:`security`, *The signing key*).
 
 Inside its encryption, a message is ``{"from", "ts", "text"}``, and since
 2.5 ``"sig"`` too: its sender's ECDSA signature over the conversation, the

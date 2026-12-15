@@ -17,7 +17,7 @@ Security model
 * Invites and invite replies are "sealed" (ephemeral P-256 ECDH → HKDF →
   AES-256-GCM) to the recipient's public identity key.
 * All ciphertexts are authenticated (AEAD); tampered files are ignored.
-* Every message is signed with its sender's identity key (since 2.5;
+* Every message is signed with its sender's signing key (since 2.5;
   *Signed messages*, below), so a member of a group cannot write as
   another.
 * When someone is removed from a group or leaves it, the group gets a new
@@ -172,19 +172,17 @@ Signed messages
 The conversation's key shows only that a message was written by someone
 who holds it: in a group, any member. So since 2.5 each message also
 carries ``"sig"``, an ECDSA signature (P-256, SHA-256; FIPS 186-5) by its
-sender's identity key, inside the encrypted file. It covers the
+sender's signing key, inside the encrypted file. It covers the
 conversation (its AAD: the DM's pair or the group's id), the file's name,
 and the message's sender, time and text, so a signed message cannot be
 changed, given another sender or time, or copied into another file or
 another conversation.
 
-Each reader checks it against the key it holds for the sender, the same one
-replies are checked against: their stored key if they are a contact (the
-key safety numbers verify), otherwise the one their ``identity.json``
-publishes. In a direct chat the sender must also be one of the two people
+Each reader checks it against the signing key it holds for the sender
+(*The signing key*, below). In a direct chat the sender must also be one of the two people
 in it. A message that fails is not shown as its claimed sender's: it shows
 as ``?`` with "refused a message claiming to be from alice: it is not signed
-by alice's key" in place of its text, and the refusal goes to the audit log
+by alice's signing key" in place of its text, and the refusal goes to the audit log
 (``message_refused``) once per message.
 
 A message with no signature is shown with ``(unsigned)`` after its sender's
@@ -195,13 +193,38 @@ pass something off as another's can always leave the signature out. Read
 ``(unsigned)`` as "not proven". Clients before 2.5 read signed messages as
 they read any other, and pass the signature by.
 
-The signature is made with the same P-256 key as the user's key agreement,
-so that a signature is tied to the key that safety numbers verify, with no
-second key to exchange and check. SP 800-57 Part 1 asks that a key serve one
-purpose; a site whose assessors hold to that should know that this key
-serves two (ECDH and ECDSA). A message signed with a key its sender no
-longer has, after they registered again, is refused like any other whose
-signature does not match.
+The signing key
+~~~~~~~~~~~~~~~
+
+Each user has a signing key of its own, a P-256 key pair made at random
+(FIPS 186-5) beside their identity key, which is used only for key
+agreement: SP 800-57 Part 1 (5.2) asks that a key serve one purpose, so
+neither key is used for the other's. The private signing key is kept in
+``config.enc`` with the identity key; the public one is published in
+``identity.json`` as ``"sign_pub"``. An account made before 2.5 gets one
+the first time it logs in with 2.5.
+
+A signing key published in ``identity.json`` shows nothing about who put
+it there, so a contact's is tied to the identity key you hold for them, the
+one safety numbers verify. Each client sends each contact a *signing key
+notice*, a reply carrying its signing key and signed like the others with
+HMAC-SHA256 under a key from the static-static ECDH secret of the two
+(*What is authenticated*, above), which only the holder of that identity
+key could have made. The contact keeps (pins) the key it carries, and
+checks that contact's messages against it from then on, whatever
+``identity.json`` later says. A notice is sent when a chat starts (an
+invite accepted), at log-in to any contact who has not had the current
+key, and when you accept a contact's new key with ``/verify``; a client
+that lacks a contact's key asks for it in its own notice. One with no
+signature is refused, whoever owns the file. A paf before 2.5 drops the
+notice unread.
+
+Messages from someone who is not your contact (another member of a group)
+are checked against the signing key their ``identity.json`` publishes,
+taken on trust, as their identity key is for anything else; so are a
+contact's until their first notice reaches you. A message signed with a key
+its sender no longer has, after they registered again, is refused like any
+other whose signature does not match.
 
 Changing a group's key
 ----------------------
@@ -399,8 +422,10 @@ refused file cannot start a line of its own. The events:
      - the user compared safety numbers with peer and accepted
    * - ``refused``
      - an invite or reply was refused, with the reason
+   * - ``signing_key_received``
+     - peer's signing key came, signed under their identity key
    * - ``message_refused``
-     - a message claiming to be from peer was not signed by peer's key, with the group or chat it was in, its file and the reason
+     - a message claiming to be from peer was not signed by peer's signing key, with the group or chat it was in, its file and the reason
 
 Never logged: passphrases, keys, message text, group names (a group is named
 by its id, which the shared directory already shows), and sending or reading
@@ -439,7 +464,8 @@ FIPS-approved:
        secret (and, for a group removal, the group key)
      - FIPS 198-1
    * - signatures on messages
-     - ECDSA on NIST P-256 with SHA-256, by the sender's identity key
+     - ECDSA on NIST P-256 with SHA-256, by the sender's signing key, a key
+       pair of its own, never the key-agreement key (SP 800-57 Part 1)
      - FIPS 186-5
    * - safety numbers
      - SHA-256 over both public keys

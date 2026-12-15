@@ -24,11 +24,11 @@ OpenSSL that the ``cryptography`` package is bound to:
   with HMAC-SHA256 (FIPS 198-1) under a key derived from the static-static
   ECDH secret of sender and recipient, so only the claimed sender could
   have written them.
-* Each chat message is signed with its sender's identity key, ECDSA on
+* Each chat message is signed with its sender's signing key, ECDSA on
   P-256 with SHA-256 (FIPS 186-5), so a member of a group, who holds the
-  group key, still cannot write as another member. The one key serves both
-  key agreement and signatures, so a signature is tied to the key that
-  safety numbers verify.
+  group key, still cannot write as another member. The signing key is a
+  key pair of its own, never the key-agreement key (SP 800-57 Part 1: one
+  key, one purpose).
 * A pair's safety number, which two people compare to verify each other's
   keys, is SHA-256 (FIPS 180-4) over both public keys.
 * The per-user config file is encrypted with a key derived from the user's

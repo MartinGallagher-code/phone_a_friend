@@ -92,7 +92,7 @@ class EventsTest(AuditCase):
         self.alice.process_replies()
         self.assertEqual(self.events()[2:], [
             "invite_sent", "invite_accepted", "reply_accepted",
-            "contact_removed", "removed_by_peer",
+            "signing_key_received", "contact_removed", "removed_by_peer",
         ])
         lines = self.lines()[2:]
         self.assertIn("user=alice", lines[0])

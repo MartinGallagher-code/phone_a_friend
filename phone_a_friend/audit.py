@@ -59,8 +59,9 @@ EVENTS = {
     "key_changed": "peer's identity.json started publishing another key",
     "key_verified": "the user compared safety numbers with peer and accepted",
     "refused": "an invite or reply was refused, with the reason",
+    "signing_key_received": "peer's signing key came, signed under their identity key",
     "message_refused": (
-        "a message claiming to be from peer was not signed by peer's key, "
+        "a message claiming to be from peer was not signed by peer's signing key, "
         "with the group or chat it was in, its file and the reason"
     ),
 }

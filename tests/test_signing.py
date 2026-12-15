@@ -64,7 +64,7 @@ class SigningCase(unittest.TestCase):
         fname = fname or store._msg_filename()
         if sign_as is not None:
             data = store._message_sig_data(aad, fname, msg)
-            msg = dict(msg, sig=crypto.b64e(crypto.sign(self.s[sign_as].priv, data)))
+            msg = dict(msg, sig=crypto.b64e(crypto.sign(self.s[sign_as].sign_priv, data)))
         os.makedirs(directory, exist_ok=True)
         blob = crypto.sym_encrypt(key, json.dumps(msg).encode(), aad)
         with open(os.path.join(directory, fname), "wb") as fh:
@@ -122,7 +122,7 @@ class SignedTest(SigningCase):
             self.assertEqual(
                 m["text"],
                 "[refused a message claiming to be from alice: "
-                "it is not signed by alice's key]",
+                "it is not signed by alice's signing key]",
             )
             self.assertNotIn("pay bob", m["text"])
         # each reader logs the refusal once, however often it is loaded
@@ -192,7 +192,7 @@ class SignedTest(SigningCase):
         self.assertEqual(
             [m["text"].split(": ", 1)[1] for m in got],
             ["it names no sender]", "it names no sender]",
-             "there is no key for dave]"] + ["it is not signed by bob's key]"] * 5,
+             "there is no signing key for dave]"] + ["it is not signed by bob's signing key]"] * 5,
         )
         self.assertTrue(got[0]["text"].startswith(
             "[refused a message claiming to be from someone:"))
@@ -220,8 +220,168 @@ class SignedTest(SigningCase):
         got = self.load("carol", "grp", gid)
         self.assertEqual(
             [m["text"] for m in got],
-            ["[refused a message claiming to be from bob: there is no key for bob]"] * 2,
+            ["[refused a message claiming to be from bob: there is no signing key for bob]"] * 2,
         )
+
+
+class SigningKeyTest(SigningCase):
+    """The signing key is a key of its own (SP 800-57), tied to the
+    identity key by a notice signed under the pair's ECDH secret."""
+
+    def notice(self, sender, to, signed=True, **fields):
+        """Drop a sign_key notice from ``sender`` into ``to``'s replies."""
+        s = self.s[sender]
+        pub = self.s[to].pub
+        payload = dict({"type": "sign_key", "from": sender,
+                        "sign_pub": crypto.b64e(s.sign_pub)}, **fields)
+        if signed:
+            payload = s._signed(payload, pub)
+        s._drop_sealed(self.shared.replies_dir(to), crypto.b64e(pub), payload)
+
+    def test_a_key_of_its_own_published_and_kept(self):
+        a = self.s["alice"]
+        self.assertNotEqual(a.sign_pub, a.pub)
+        ident = self.shared.read_identity("alice")
+        self.assertEqual(ident["sign_pub"], crypto.b64e(a.sign_pub))
+        self.assertIn("signed-messages", ident["features"])
+        again = Session.login(self.shared, "alice", "pw")
+        self.assertEqual(again.sign_pub, a.sign_pub)
+
+    def test_contacts_pin_each_others_key(self):
+        self.pair("alice", "bob")
+        self.s["bob"].process_replies()
+        a, b = self.s["alice"], self.s["bob"]
+        self.assertEqual(a.config["signing"], {"bob": crypto.b64e(b.sign_pub)})
+        self.assertEqual(b.config["signing"], {"alice": crypto.b64e(a.sign_pub)})
+        # nothing is sent again at the next log-in
+        Session.login(self.shared, "alice", "pw")
+        self.assertEqual(os.listdir(self.shared.replies_dir("bob")), [])
+
+    def test_a_forged_identity_does_not_move_a_contacts_key(self):
+        gid = self.group()
+        self.pair("alice", "bob")
+        # someone who can write bob's identity.json puts their key there
+        path = self.shared.identity_path("bob")
+        with open(path) as fh:
+            ident = json.load(fh)
+        ident["sign_pub"] = crypto.b64e(self.s["carol"].sign_pub)
+        with open(path, "w") as fh:
+            json.dump(ident, fh)
+        self.write("carol", "grp", gid, {"from": "bob", "ts": 1.0, "text": "x"},
+                   sign_as="carol")
+        # alice holds bob's key from his notice: refused
+        (m,) = self.load("alice", "grp", gid)
+        self.assertEqual(m["auth"], "refused")
+        # carol (no contact of bob) goes by identity.json, as for his
+        # identity key
+        (m,) = self.load("carol", "grp", gid)
+        self.assertEqual(m["auth"], "signed")
+
+    def test_an_account_from_before_2_5_gets_a_key_at_log_in(self):
+        self.pair("alice", "bob")
+        self.s["bob"].process_replies()
+        b = self.s["bob"]
+        # bob's config as 2.4 left it: no signing key, nothing sent or held
+        for field in ("sign_priv", "signing", "sign_sent"):
+            del b.config[field]
+        b.save_config()
+        del self.s["alice"].config["signing"]["bob"]
+        self.s["alice"].save_config()
+        b2 = Session.login(self.shared, "bob", "pw")
+        self.assertNotEqual(b2.sign_pub, b.sign_pub)
+        self.assertEqual(self.shared.read_identity("bob")["sign_pub"],
+                         crypto.b64e(b2.sign_pub))
+        # alice signs, so bob asks for her key back
+        a = Session.login(self.shared, "alice", "pw")
+        a.process_replies()
+        self.assertEqual(a.config["signing"]["bob"], crypto.b64e(b2.sign_pub))
+        b2.process_replies()
+        self.assertEqual(b2.config["signing"]["alice"], crypto.b64e(a.sign_pub))
+        b2.send_message("dm", "alice", "new key")
+        (m,) = self.load("alice", "dm", "bob")
+        self.assertEqual(m["auth"], "signed")
+
+    def test_a_contact_on_an_older_paf_is_not_asked(self):
+        self.pair("alice", "bob")
+        path = self.shared.identity_path("bob")
+        with open(path) as fh:
+            ident = json.load(fh)
+        ident["features"] = ["group-rekey"]
+        with open(path, "w") as fh:
+            json.dump(ident, fh)
+        a = self.s["alice"]
+        del a.config["signing"]["bob"]
+        a.announce_signing_key()
+        self.assertEqual(a.config["sign_sent"]["bob"], crypto.b64e(a.sign_pub))
+        os.remove(path)
+        self.assertFalse(a._signs("bob"))
+
+    def test_bad_notices_are_refused(self):
+        self.pair("alice", "bob")
+        self.s["bob"].process_replies()
+        a = self.s["alice"]
+        held = a.config["signing"]["bob"]
+        self.notice("bob", "alice", sign_pub=crypto.b64e(b"\x04" + b"\x00" * 64))
+        self.notice("bob", "alice", sign_pub="abc")  # not base64
+        # unsigned: refused whoever owns the file
+        self.notice("bob", "alice", signed=False)
+        notes = a.process_replies()  # the same refusal twice is said once
+        self.assertEqual(notes[0],
+                         "refused a signing key notice from bob: the key is not valid")
+        self.assertIn("unsigned signing key notice from bob", notes[1])
+        self.assertEqual(a.config["signing"]["bob"], held)
+        # from someone who is not a contact: dropped unread
+        self.notice("carol", "alice")
+        self.assertEqual(a.process_replies(), [])
+        self.assertNotIn("carol", a.config["signing"])
+
+    def test_a_contact_whose_key_cannot_be_used_is_skipped(self):
+        self.pair("alice", "bob")
+        a = self.s["alice"]
+        a.config["contacts"]["bob"] = crypto.b64e(b"\x01" * 32)  # a 0.x key
+        a.config["sign_sent"].pop("bob")
+        a.announce_signing_key("bob")
+        self.assertNotIn("bob", a.config["sign_sent"])
+
+    def test_a_confirmed_new_key_brings_a_new_signing_key(self):
+        self.pair("alice", "bob")
+        self.s["bob"].process_replies()
+        a = self.s["alice"]
+        a.config["signing"]["bob"] = crypto.b64e(self.s["carol"].sign_pub)
+        # bob registers again (new keys); alice checks and accepts
+        shutil.rmtree(self.shared.user_dir("bob"))
+        b = Session.register(self.shared, "bob", "pw")
+        a.process_replies()  # sees the new key
+        _, current, changed = a.safety_number("bob")
+        self.assertTrue(changed)
+        self.assertTrue(a.confirm_key("bob", current))
+        self.assertNotIn("bob", a.config["signing"])
+        (fname, payload), = b.list_invites()
+        b.accept_invite(fname, payload)
+        a.process_replies()
+        self.assertEqual(a.config["signing"]["bob"], crypto.b64e(b.sign_pub))
+        b.process_replies()
+        self.assertEqual(b.config["signing"]["alice"], crypto.b64e(a.sign_pub))
+
+    def test_signing_key_lookup(self):
+        a = self.s["alice"]
+        self.assertEqual(a._signing_pub("alice"), a.sign_pub)
+        self.assertEqual(a._signing_pub("bob"), self.s["bob"].sign_pub)
+        a.config["signing"]["bob"] = "abc"  # not base64
+        with self.assertRaises(store.StoreError):
+            a._signing_pub("bob")
+        a.config["signing"]["bob"] = crypto.b64e(b"\x04" + b"\x00" * 64)
+        with self.assertRaises(store.StoreError):
+            a._signing_pub("bob")
+        with self.assertRaises(store.StoreError):
+            a._signing_pub("nobody")
+
+    def test_removing_a_contact_forgets_their_key(self):
+        self.pair("alice", "bob")
+        self.s["bob"].process_replies()
+        self.s["alice"].remove_contact("bob")
+        self.assertNotIn("bob", self.s["alice"].config["signing"])
+        self.assertNotIn("bob", self.s["alice"].config["sign_sent"])
 
 
 class DisplayTest(SigningCase):
@@ -240,7 +400,7 @@ class DisplayTest(SigningCase):
         self.assertIn("[alice (unsigned)] old", text)
         self.assertIn(
             "[?] [refused a message claiming to be from bob: "
-            "it is not signed by bob's key]", text)
+            "it is not signed by bob's signing key]", text)
         self.assertNotIn("fake", text)
 
     def test_tui_shows_the_label(self):

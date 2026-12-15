@@ -148,8 +148,9 @@ USERS                 │ 09:01 bob: the noodle place on fifth
   that 0.x wrote with X25519, ChaCha20-Poly1305 and scrypt are migrated, not
   dropped: see
   [Migrating from 0.x](https://phone-a-friend.readthedocs.io/en/latest/security.html#migrating-from-0-x).
-* Every message is signed with its sender's identity key (ECDSA P-256,
-  since 2.5), so a group member cannot write as another: a message whose
+* Every message is signed with its sender's signing key (ECDSA P-256,
+  since 2.5: a key of its own, never the key-agreement key, as SP 800-57
+  asks, tied to the identity key by a notice only its holder could sign), so a group member cannot write as another: a message whose
   signature is not its sender's shows as refused, and one with none (from a
   paf before 2.5) is marked `(unsigned)`. See
   [Signed messages](https://phone-a-friend.readthedocs.io/en/latest/security.html#signed-messages).

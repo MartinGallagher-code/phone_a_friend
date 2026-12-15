@@ -297,7 +297,7 @@ class OwnerTest(AuthCase):
         a.invite_contact("bob")
         b.accept_invite(*b.list_invites()[0])
         box = self.shared.replies_dir("alice")
-        (fname,) = os.listdir(box)
+        fname = sorted(os.listdir(box))[0]  # the acceptance; then a signing key
         aside = os.path.join(self.tmp, "aside.json")
         os.rename(os.path.join(box, fname), aside)
         os.symlink(aside, os.path.join(box, fname))
@@ -364,7 +364,7 @@ class SignedReplyTest(AuthCase):
         sent += self.unseal_all(b, self.shared.replies_dir("bob"))
         self.assertEqual(sorted(p["type"] for p in sent),
                          ["contact_removed", "group_accept", "group_decline",
-                          "group_removed"])
+                          "group_removed", "sign_key", "sign_key"])
         for p in sent:
             self.assertRegex(p["auth"], r"^[A-Za-z0-9+/]{43}=$")
 
