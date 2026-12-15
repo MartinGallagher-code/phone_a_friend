@@ -11,6 +11,22 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.6.2 — 2026-12-15
+
+An administrator's guide (PAF-037).
+
+### Added
+
+- **`docs/administration.rst`, *Administrator's guide*.** Setting up the
+  shared directory (one Unix account per person, a `chatters` group, mode
+  3770), the site settings in one table (`PAF_DIR`, `PAF_FIPS_REQUIRED`,
+  `PAF_FIPS_WARNING`, `PAF_AUDIT`, `banner.json`, `NO_COLOR`), what paf needs
+  from NFS, backup and restore with `tar`, upgrades and mixed versions, what
+  to do when someone leaves, and what to do when a key is compromised. Each
+  procedure was run once on a test directory with separate Unix accounts,
+  and the guide quotes what paf printed; NFS was not part of that run.
+  Linked from README, the Sphinx index and the Pages site.
+
 ## 2.6.1 — 2026-12-15
 
 Nothing more goes to a contact's old key once their key has changed

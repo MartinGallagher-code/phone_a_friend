@@ -168,7 +168,10 @@ USERS                 │ 09:01 bob: the noodle place on fifth
 * **Running it in an agency?** The
   [NIST SP 800-53 control mapping](https://phone-a-friend.readthedocs.io/en/latest/sp800-53.html)
   says, control by control, what paf meets, what the host must, and what is
-  not met yet, for a System Security Plan.
+  not met yet, for a System Security Plan. The
+  [administrator's guide](https://phone-a-friend.readthedocs.io/en/latest/administration.html)
+  says how to set up the shared directory, back it up, upgrade, and what to
+  do when someone leaves or a key is compromised.
 * **Found a vulnerability?** Report it privately, not in a public issue:
   [SECURITY.md](https://github.com/MartinGallagher-code/phone_a_friend/blob/main/SECURITY.md)
   says how, what is in scope, and which versions get fixes.
