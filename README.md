@@ -158,11 +158,12 @@ USERS                 │ 09:01 bob: the noodle place on fifth
   after its sender began signing; an older one (from before 2.5) is marked
   `(unsigned)`. See
   [Signed messages](https://phone-a-friend.readthedocs.io/en/latest/security.html#signed-messages).
-* Forward secrecy for direct messages is opt-in, from 2.10.0: `paf
-  forward-secrecy on`, once every device you use runs 2.10, and only between
-  two users who both turned it on. See
+* Forward secrecy is opt-in: `paf forward-secrecy on`, once every device
+  you use runs 2.11. Direct messages are forward secret between two users
+  who both turned it on; a group's key changes weekly while its owner has it
+  on. See
   [Forward secrecy](https://phone-a-friend.readthedocs.io/en/latest/forward-secrecy.html).
-* Out of scope: forward secrecy for groups; unsigned messages, which prove only that
+* Out of scope: unsigned messages, which prove only that
   their writer holds the conversation's key; a user's *first* key, which is taken from
   their `identity.json` on trust, so compare safety numbers for anyone who
   matters; traffic analysis (filenames reveal timing; file ownership and
@@ -414,7 +415,7 @@ paf -d /srv/paf -u alice presence              # contacts: active / idle / away
 paf -d /srv/paf -u alice presence off          # stop sharing yours
 paf -d /srv/paf -u alice search pizza friday    # messages with both words
 paf -d /srv/paf -u bob   status                # contacts, groups, unread
-paf -d /srv/paf -u alice forward-secrecy on    # once every device you use runs 2.10
+paf -d /srv/paf -u alice forward-secrecy on    # once every device you use runs 2.11
 ```
 
 ### Smart cards
@@ -580,3 +581,11 @@ Full text: the `LICENSE` file at the repository root, or
 `GPL-3.0-or-later`. This repository follows the
 [REUSE Specification](https://reuse.software/): source files carry SPDX
 copyright and licence headers, and the licence text lives in `LICENSES/`.
+
+### Commercial licences and support
+
+phone_a_friend stays free software under GPL-3.0-or-later. Where the GPL does
+not suit an organisation, for example to ship paf inside a product under other
+terms, the copyright holder also offers commercial licences, and paid support:
+installation, hardening and certification help, and fixes on a schedule. Ask
+through [GitHub](https://github.com/MartinGallagher-code).

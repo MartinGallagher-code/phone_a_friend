@@ -46,6 +46,8 @@ EVENTS = {
     "forward_secrecy": "the user turned forward secrecy on or off (state)",
     "epoch_keys_deleted": "paf deleted the user's week keys whose time was "
     "up (weeks: how many), after copying what they open into the history",
+    "group_keys_deleted": "paf deleted group's replaced keys whose time was "
+    "up (keys: how many), after copying what they open into the history",
     "fips_refused": "PAF_FIPS_REQUIRED=1 and OpenSSL was not in FIPS mode",
     "invite_sent": "the user invited peer to a chat, or to group",
     "invite_accepted": "the user accepted peer's invite",
@@ -58,7 +60,8 @@ EVENTS = {
     "group_left": "the user left group",
     "group_member_left": "peer left group",
     "removed_from_group": "peer removed the user from group",
-    "group_rekeyed": "the user gave group a new key (epoch), sent to members",
+    "group_rekeyed": "the user gave group a new key (epoch), sent to members; "
+    "reason=weekly when forward secrecy changed it",
     "group_key_kept": "group's key could not change, with the reason",
     "group_key_received": "peer gave group a new key (epoch)",
     "group_created": "the user created group",

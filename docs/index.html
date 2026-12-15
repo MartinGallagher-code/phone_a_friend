@@ -581,7 +581,7 @@ footer li { margin: 0; }
               <tr><th scope="row">FIPS 140</th><td>Approved algorithms only<small>validated module with the system's OpenSSL on RHEL 9 or Rocky 9</small></td></tr>
               <tr><th scope="row">Runs on</th><td>Linux, Python 3.9+<small>one dependency: cryptography</small></td></tr>
               <tr><th scope="row">Install</th><td>One file, paf.pyz<small>or <code>pip install phoneafriend</code></small></td></tr>
-              <tr><th scope="row">Licence</th><td>GPL-3.0-or-later</td></tr>
+              <tr><th scope="row">Licence</th><td>GPL-3.0-or-later<small>commercial licences and support also available</small></td></tr>
             </tbody>
           </table>
         </div>
@@ -978,10 +978,10 @@ footer li { margin: 0; }
         <h3>What it does not protect</h3>
         <p>Read this before trusting it with anything serious.</p>
         <ul>
-          <li><strong>Forward secrecy only if you both turn it on.</strong>
+          <li><strong>Forward secrecy only if you turn it on.</strong>
             Unless you and the other person both run
-            <code>paf forward-secrecy on</code>, and in groups always, a leaked
-            private key opens every message to or from you, past ones
+            <code>paf forward-secrecy on</code> (in a group, the owner), a
+            leaked private key opens every message to or from you, past ones
             included.</li>
           <li><strong>A message from paf before 2.5 proves only that its writer
             holds the conversation's key.</strong> Since 2.5 every message is
@@ -1217,7 +1217,7 @@ PAF_DIR=/srv/paf paf      # the same</code></pre></div>
             <tr><td><code>paf search</code></td><td>print every message containing all the words</td></tr>
             <tr><td><code>paf presence</code></td><td>show contacts' presence; <code>on</code> or <code>off</code>: share yours (on by default)</td></tr>
             <tr><td><code>paf migrate</code></td><td>re-encrypt your 0.x messages with the FIPS algorithms</td></tr>
-            <tr><td><code>paf forward-secrecy</code></td><td>show which chats are forward secret; <code>on</code> or <code>off</code>: turn it on for yours, once every device you use runs 2.10</td></tr>
+            <tr><td><code>paf forward-secrecy</code></td><td>show which chats are forward secret; <code>on</code> or <code>off</code>: turn it on for yours, once every device you use runs 2.11</td></tr>
             <tr><td><code>paf card</code></td><td>lock your account with a smart card (PIV or CAC) instead of a passphrase: <code>keys</code>, <code>add</code>, <code>status</code>, <code>remove</code></td></tr>
           </tbody>
         </table></div>
@@ -1347,8 +1347,10 @@ $ paf -d /srv/paf -u alice read --to bob
 <footer>
   <div class="wrap">
     <p>phone_a_friend is free software: © 2026 Martin J. Gallagher, under the
-      GNU General Public License, version 3 or later. This page loads nothing
-      from any other site.</p>
+      GNU General Public License, version 3 or later. Commercial licences and
+      paid support are also available: ask through
+      <a href="https://github.com/MartinGallagher-code">GitHub</a>. This page
+      loads nothing from any other site.</p>
     <ul>
       <li><a href="https://github.com/MartinGallagher-code/phone_a_friend">Source on GitHub</a></li>
       <li><a href="https://pypi.org/project/phoneafriend/">PyPI</a></li>

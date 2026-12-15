@@ -11,6 +11,29 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.11.0 — 2026-12-15
+
+### Added
+
+- Forward secrecy for groups (PAF-026). While a group's owner has forward
+  secrecy on, their paf changes the group's key once it is a week old, at
+  their next log-in, and sends the new one to every member, as after a
+  removal. Each member who has it on deletes a replaced key 2 weeks after
+  the week it was replaced in, once every message of the group it can read
+  is in their history, and does not take a deleted key back from a later
+  key change. The audit log records `group_keys_deleted`, and
+  `group_rekeyed` with `reason=weekly`. `paf forward-secrecy` lists the
+  groups whose key changes weekly.
+- `PAF_FS_KEEP_WEEKS` sets how many weeks keys are kept after their week,
+  1 to 52, in place of 2, for a site that wants another window.
+- The README and the site say that commercial licences and paid support
+  are available, alongside GPL-3.0-or-later (PAF-042).
+
+### Changed
+
+- Turning forward secrecy on now asks for paf 2.11 on every device: a 2.10
+  device does not read the history of a group whose old keys were deleted.
+
 ## 2.10.0 — 2026-12-15
 
 ### Added
