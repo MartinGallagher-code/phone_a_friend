@@ -359,6 +359,9 @@ def cmd_status(args) -> None:
     print("groups:")
     for gid, g in s.config["groups"].items():
         print(f"  #{g['name']} [{gid}]  (unread: {s.unread_count('grp', gid)})")
+        for name in s.group_departed(gid):
+            print(f"    {name}'s account is gone but may still hold the key: "
+                  f"paf remove {name} -g {g['name']}")
     if s.config["pending"]:
         print("pending invites sent:")
         for p in s.config["pending"]:

@@ -1024,6 +1024,12 @@ class App:
         self.s.mark_read(kind, target)
         self.unread[self.s.conv_key(kind, target)] = 0
         self.status = HELP
+        departed = self.s.group_departed(target) if kind == "grp" else []
+        if departed:
+            self.status = (
+                f"{', '.join(departed)}: account gone, may still hold the key"
+                f" - /gremove {departed[0]}"
+            )
 
     def _handle_invite(self, scr, fname: str, payload: dict) -> None:
         if payload["type"] == "contact":

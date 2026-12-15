@@ -1245,7 +1245,8 @@ class Session:
         sends them a notice, signed with the group key so only a member can
         send one, and then changes the group key (:meth:`_rotate_group`), so
         that a removed client that keeps the old key cannot read what is
-        written next."""
+        written next. A member whose account is gone from the directory
+        (:meth:`group_departed`) gets no notice, but the key still changes."""
         group = self.config["groups"].get(gid)
         if group is None:
             raise StoreError("you are not a member of that group")
@@ -1264,6 +1265,10 @@ class Session:
             self.save_config()
             audit.event("group_left", self.name, group=gid)
             return f"left group #{group['name']}"
+        if not self.shared.user_exists(other) and other in self.group_departed(gid):
+            audit.event("group_member_removed", self.name, peer=other, group=gid)
+            return (f"removed {other} from #{group['name']} (their account is "
+                    "gone, so no notice was sent): " + self._rotate_group(gid, other))
         pub = self._identity_pub(other)
         notice = {
             "type": "group_removed",
@@ -1302,11 +1307,11 @@ class Session:
         return [os.path.join(directory, n) for n in names if n.endswith(".member")]
 
     def _read_member(
-        self, path: str, gid: str, keys: List[bytes]
+        self, path: str, gid: str, keys: List[bytes], owned: bool = True
     ) -> Tuple[Optional[str], int]:
         """(the name in a member record, the index in ``keys`` of the key it
-        opens with), if it opens with one and its file belongs to that
-        user's account; else (None, -1)."""
+        opens with), if it opens with one and (when ``owned``) its file
+        belongs to that user's account; else (None, -1)."""
         aad = b"paf-grp-member|" + gid.encode()
         try:
             with open(path, "rb") as fh:
@@ -1319,7 +1324,8 @@ class Session:
                 name = record["name"]
             except (crypto.DecryptError, ValueError, KeyError, TypeError):
                 continue
-            if isinstance(name, str) and SAFE_NAME.match(name) and self._owner_ok(path, name):
+            if isinstance(name, str) and SAFE_NAME.match(name) and (
+                    not owned or self._owner_ok(path, name)):
                 return name, index
             return None, -1
         return None, -1
@@ -1343,6 +1349,26 @@ class Session:
                 name not in removed
                 or (index == 0 and removed[name] != group["key"])
             ):
+                names.add(name)
+        return sorted(names)
+
+    def group_departed(self, gid: str) -> List[str]:
+        """Members of a group whose account is gone from the directory
+        (PAF-040): a member record opens with a key of the group we hold,
+        and names a user with no ``identity.json`` who has not been removed.
+        They are on no roster, since their record's owner can no longer be
+        checked, but they may still hold the key: removing them
+        (:meth:`remove_group_member`) changes it. Only a member could have
+        written such a record, so one that names someone who never was is
+        a member's doing, and removing that name costs only a new key."""
+        group = self.config["groups"][gid]
+        keys = self._group_keys(gid)
+        removed = group.get("removed", {})
+        names = set()
+        for path in self._member_files(gid):
+            name, _ = self._read_member(path, gid, keys, owned=False)
+            if (name is not None and name != self.name and name not in removed
+                    and not self.shared.user_exists(name)):
                 names.add(name)
         return sorted(names)
 

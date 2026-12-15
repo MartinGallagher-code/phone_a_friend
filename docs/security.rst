@@ -274,6 +274,12 @@ removed.
   a key change signed with the old group key (*What is authenticated*,
   above), and from then on writes with the new one. The key change also
   carries the group's older keys, and the names of those removed.
+* **Someone whose account is gone.** A member whose ``users/<name>/`` the
+  administrator deleted has records no one can check against an account,
+  so they are on no list, yet may still hold the key. Since 2.6.3 paf lists
+  them (``paf status``, and the TUI when the group is opened) and removing
+  them changes the key, with no notice to send. Before, ``paf remove``
+  answered "no such user" and the key stayed as it was.
 * **Leaving.** Your client sends each member a signed leave notice and
   forgets the group. The member whose name comes first of those left makes
   the new key, so one member does it, not all.

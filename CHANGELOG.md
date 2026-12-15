@@ -11,6 +11,28 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.6.3 — 2026-12-15
+
+A member whose account is gone can still be removed from a group (PAF-040).
+
+### Fixed
+
+- **Removing someone whose account the administrator already deleted now
+  changes the group's key.** Before, `paf remove carol -g ops` answered "no
+  such user: carol" once `users/carol/` was gone, and the group kept the key
+  carol may still hold. She was on no roster either, since her member
+  records can no longer be checked against an account. Now no notice is
+  sent to her, but the key changes for everyone else. Found while running
+  the administrator's guide's procedure for someone leaving.
+
+### Added
+
+- **Members whose account is gone are listed**, under each group in `paf
+  status` ("carol's account is gone but may still hold the key: paf remove
+  carol -g ops") and on the TUI's status line when the group is opened
+  (`/gremove carol`). `docs/security.rst` (*Changing a group's key*) and the
+  administrator's guide say so.
+
 ## 2.6.2 — 2026-12-15
 
 An administrator's guide (PAF-037).
