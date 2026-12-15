@@ -332,7 +332,7 @@ System and information integrity (SI)
      - host; not met in paf
      - Messages stay in the shared directory until someone deletes them;
        paf has no retention or records schedule. A records archive is
-       PAF-021.
+       proposed in :doc:`archive` (PAF-021), not built.
 
 What the agency still has to provide
 ------------------------------------

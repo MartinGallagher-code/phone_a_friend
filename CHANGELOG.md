@@ -11,6 +11,24 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.7.1 — 2026-12-15
+
+A design for an optional records archive, for the owner to decide on
+(PAF-021). Nothing is built.
+
+### Added
+
+- **"Records archive (proposed)"** in the manual (`docs/archive.rst`): an
+  agency records key published in the shared directory, to which every
+  client also seals each message it sends, with the sender's signature;
+  refusing to send rather than skipping the archive; a banner line, a
+  pinned and acknowledged key, client-side expiry, and a records officer's
+  tool to export, hold, purge and reconcile. It says what it does to the
+  threat model (paf would be end-to-end encrypted to the participants and
+  the agency's key), that it would not change the directory's format (a
+  minor version), and which alternatives it rejects. The SP 800-53
+  mapping's records row points to it.
+
 ## 2.7.0 — 2026-12-15
 
 paf as an RPM for Enterprise Linux 8 and 9, with a man page (PAF-035).
