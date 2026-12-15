@@ -132,10 +132,11 @@ class CryptoTest(unittest.TestCase):
         k1 = ec.generate_private_key(ec.SECP256K1())
         with self.assertRaisesRegex(ValueError, "secp256k1"):
             crypto.card_public_key(spki(k1.public_key()))
-        from cryptography.hazmat.primitives.asymmetric import ed25519
-        ed = ed25519.Ed25519PrivateKey.generate()
-        with self.assertRaisesRegex(ValueError, "RSA or EC"):
-            crypto.card_public_key(spki(ed.public_key()))
+        # an Ed25519 or DSA key, say; neither can be made in FIPS mode
+        other = mock.patch.object(crypto.serialization, "load_der_public_key",
+                                  return_value=object())
+        with other, self.assertRaisesRegex(ValueError, "RSA or EC"):
+            crypto.card_public_key(b"spki")
 
     def test_ec_unwrap_needs_the_cards_secret(self):
         soft = SoftCard()
