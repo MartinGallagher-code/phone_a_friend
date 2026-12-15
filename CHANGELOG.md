@@ -34,7 +34,8 @@ Every message is signed by its sender (PAF-025).
   secret of the two, so a contact's signing key is tied to the identity key
   safety numbers verify and is pinned; a changed `identity.json` does not
   move it. Members who are not contacts are checked against the key their
-  `identity.json` publishes. `identity.json` lists the feature
+  `identity.json` publishes, taken on trust the first time it is seen and
+  kept until their identity key changes. `identity.json` lists the feature
   `"signed-messages"`.
 - **`message_refused`** in the audit log, once per refused message, with
   the group or chat, the file and the reason; and **`signing_key_received`**
@@ -45,10 +46,16 @@ Every message is signed by its sender (PAF-025).
 
 ### Changed
 
-- **A message with no signature shows `(unsigned)` after its sender's
-  name**: every message written before 2.5, and every one from a member on
-  an older paf. It proves only that its writer holds the conversation's key.
-  Older clients read signed messages as before.
+- **A message with no signature is refused once its sender signs.** Each
+  client records when it began signing every message (`"signs_since"` in
+  `identity.json`, and `"since"` in the signing key notice, pinned with the
+  key); an unsigned message claiming to be from that user and dated from
+  then on is refused, so a member cannot write as another by leaving the
+  signature out. One dated before then, or from someone on an older paf,
+  shows `(unsigned)` after the sender's name: it proves only that its
+  writer holds the conversation's key. Upgrade every device: an older paf's
+  messages from a user who signs are refused. Older clients read signed
+  messages as before.
 - The website no longer says paf has no key rotation (groups have had it
   since 2.4.0), and its table of protections lists message signatures.
 

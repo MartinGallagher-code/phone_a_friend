@@ -185,13 +185,28 @@ as ``?`` with "refused a message claiming to be from alice: it is not signed
 by alice's signing key" in place of its text, and the refusal goes to the audit log
 (``message_refused``) once per message.
 
-A message with no signature is shown with ``(unsigned)`` after its sender's
-name. Every message paf wrote before 2.5 is one, and so is every message
-from a member still on an older paf: such a message proves only that its
-writer holds the conversation's key, as before, and a member who wants to
-pass something off as another's can always leave the signature out. Read
-``(unsigned)`` as "not proven". Clients before 2.5 read signed messages as
-they read any other, and pass the signature by.
+A message with no signature is refused too once its sender signs: each
+user's client records when it began signing every message (when the
+signing key was made: at registration, or at the first log-in with 2.5),
+and publishes that time with the key, as ``"signs_since"`` in
+``identity.json`` and ``"since"`` in the signing key notice, which a
+contact pins with the key. An unsigned message claiming to be from that
+user and dated from then on is refused: "it is not signed, and alice has
+signed every message since 2026-12-15". So is one from a device of theirs
+still on an older paf: upgrade every device. Such a device also rewrites
+``identity.json`` without the signing key each time it logs in; a member
+who has seen the key keeps it, but until a 2.5 device of theirs logs in
+again, one who has never seen it has no key to check their messages
+against, and refuses them.
+
+An unsigned message dated before then, or from someone whose paf does not
+sign (older than 2.5, with no signing key), is shown with ``(unsigned)``
+after its sender's name: the history from before 2.5 stays readable. It
+proves only that its writer holds the conversation's key, as before; the
+date is the writer's to choose, so someone who holds the key can still put
+an ``(unsigned)`` message into the past. Read ``(unsigned)`` as "not
+proven". Clients before 2.5 read signed messages as they read any other,
+and pass the signature by.
 
 The signing key
 ~~~~~~~~~~~~~~~
@@ -221,8 +236,11 @@ notice unread.
 
 Messages from someone who is not your contact (another member of a group)
 are checked against the signing key their ``identity.json`` publishes,
-taken on trust, as their identity key is for anything else; so are a
-contact's until their first notice reaches you. A message signed with a key
+taken on trust the first time your client sees it, as their identity key is
+for anything else, and kept from then on: an ``identity.json`` that later
+shows another signing key, or none, does not move it, unless it also shows
+another identity key (they registered again). A contact's is found the same
+way until their first notice reaches you. A message signed with a key
 its sender no longer has, after they registered again, is refused like any
 other whose signature does not match.
 
@@ -279,9 +297,10 @@ Out of scope
 ------------
 
 * Forward secrecy / key rotation.
-* Messages with no signature: those written before 2.5, or by a member on
-  an older paf, prove only that their writer holds the conversation's key
-  (*Signed messages*, above).
+* Messages with no signature, shown ``(unsigned)``: those dated before
+  their sender began signing, or from a member on an older paf, prove only
+  that their writer holds the conversation's key (*Signed messages*,
+  above).
 * Your first key for someone, which comes from their ``identity.json`` on
   trust: compare safety numbers.
 * Replays where everyone shares one Unix account: someone who copied a

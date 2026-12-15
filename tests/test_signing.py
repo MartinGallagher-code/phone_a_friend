@@ -11,6 +11,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stdout
 from unittest import mock
@@ -175,6 +176,35 @@ class SignedTest(SigningCase):
         self.assertEqual(sender_label(m), "alice (unsigned)")
         self.assertEqual(self.audit(), [])
 
+    def test_unsigned_after_the_sender_began_signing_is_refused(self):
+        gid = self.group()
+        since = self.s["alice"].signs_since
+        self.assertGreater(since, 1.0)
+        self.assertEqual(self.shared.read_identity("alice")["signs_since"], since)
+        # bob writes as alice, leaving the signature out, dated now
+        self.write("bob", "grp", gid, {"from": "alice", "ts": since + 5, "text": "x"})
+        # or with no time at all: the file's name dates it
+        self.write("bob", "grp", gid, {"from": "alice", "text": "y"})
+        day = time.strftime("%Y-%m-%d", time.localtime(since))
+        for reader in ("alice", "carol"):
+            got = self.load(reader, "grp", gid)
+            self.assertEqual([m["auth"] for m in got], ["refused", "refused"])
+            self.assertEqual(got[0]["text"], (
+                "[refused a message claiming to be from alice: it is not signed, "
+                f"and alice has signed every message since {day}]"))
+        self.assertEqual(len(self.audit()), 4)
+        # someone whose identity.json does not say when: every unsigned one
+        path = self.shared.identity_path("bob")
+        with open(path) as fh:
+            ident = json.load(fh)
+        del ident["signs_since"]
+        with open(path, "w") as fh:
+            json.dump(ident, fh)
+        self.write("carol", "grp", gid, {"from": "bob", "ts": 1.0, "text": "z"})
+        got = self.load("carol", "grp", gid)
+        self.assertEqual(got[0]["auth"], "refused")
+        self.assertIsNone(store._number(True))
+
     def test_refusal_reasons(self):
         gid = self.group()
         self.pair("alice", "bob")
@@ -300,6 +330,15 @@ class SigningKeyTest(SigningCase):
         b2.send_message("dm", "alice", "new key")
         (m,) = self.load("alice", "dm", "bob")
         self.assertEqual(m["auth"], "signed")
+        # what bob wrote before he upgraded stays readable, marked; an
+        # unsigned one from after, his old paf's or a forger's, is refused
+        self.assertEqual(a.config["sign_since"]["bob"], b2.signs_since)
+        self.write("bob", "dm", "alice",
+                   {"from": "bob", "ts": b2.signs_since - 60, "text": "before"})
+        self.write("bob", "dm", "alice",
+                   {"from": "bob", "ts": b2.signs_since + 60, "text": "after"})
+        got = sorted(self.load("alice", "dm", "bob"), key=lambda m: m["ts"])
+        self.assertEqual([m["auth"] for m in got], ["unsigned", "signed", "refused"])
 
     def test_a_contact_on_an_older_paf_is_not_asked(self):
         self.pair("alice", "bob")
@@ -323,6 +362,7 @@ class SigningKeyTest(SigningCase):
         held = a.config["signing"]["bob"]
         self.notice("bob", "alice", sign_pub=crypto.b64e(b"\x04" + b"\x00" * 64))
         self.notice("bob", "alice", sign_pub="abc")  # not base64
+        self.notice("bob", "alice", since="yesterday")
         # unsigned: refused whoever owns the file
         self.notice("bob", "alice", signed=False)
         notes = a.process_replies()  # the same refusal twice is said once
@@ -363,18 +403,60 @@ class SigningKeyTest(SigningCase):
         b.process_replies()
         self.assertEqual(b.config["signing"]["alice"], crypto.b64e(a.sign_pub))
 
+    def edit_identity(self, name, **fields):
+        path = self.shared.identity_path(name)
+        with open(path) as fh:
+            ident = json.load(fh)
+        for key, value in fields.items():
+            if value is None:
+                ident.pop(key, None)
+            else:
+                ident[key] = value
+        with open(path, "w") as fh:
+            json.dump(ident, fh)
+
+    def test_a_key_seen_is_kept(self):
+        gid = self.group()
+        b, c = self.s["bob"], self.s["carol"]
+        b.send_message("grp", gid, "signed")
+        self.assertEqual(self.load("carol", "grp", gid)[0]["auth"], "signed")
+        # bob's old device logs in: an older paf writes identity.json
+        # without the signing key; carol (no contact of his) kept it
+        self.edit_identity("bob", sign_pub=None, signs_since=None,
+                           features=["group-rekey"])
+        self.write("bob", "grp", gid,
+                   {"from": "bob", "ts": b.signs_since + 60, "text": "old device"})
+        got = self.load("carol", "grp", gid)
+        self.assertEqual([m["auth"] for m in got], ["signed", "refused"])
+        # it is kept across log-ins, with the next save of the config
+        c.save_config()
+        c2 = Session.login(self.shared, "carol", "pw")
+        self.assertEqual(c2._signer("bob"), (b.sign_pub, b.signs_since))
+        # another key in identity.json does not move it either
+        self.edit_identity("bob", sign_pub=crypto.b64e(self.s["alice"].sign_pub))
+        self.assertEqual(c2._signer("bob")[0], b.sign_pub)
+        # a new identity key does (bob registered again), and one that is
+        # not a key is no key
+        self.edit_identity("bob", pub=crypto.b64e(self.s["alice"].pub),
+                           sign_pub=crypto.b64e(b"\x04" + b"\x00" * 64))
+        with self.assertRaises(store.StoreError):
+            c2._signer("bob")
+        self.edit_identity("bob", sign_pub=crypto.b64e(self.s["alice"].sign_pub))
+        self.assertEqual(c2._signer("bob")[0], self.s["alice"].sign_pub)
+
     def test_signing_key_lookup(self):
         a = self.s["alice"]
-        self.assertEqual(a._signing_pub("alice"), a.sign_pub)
-        self.assertEqual(a._signing_pub("bob"), self.s["bob"].sign_pub)
+        self.assertEqual(a._signer("alice"), (a.sign_pub, a.signs_since))
+        b = self.s["bob"]
+        self.assertEqual(a._signer("bob"), (b.sign_pub, b.signs_since))
         a.config["signing"]["bob"] = "abc"  # not base64
         with self.assertRaises(store.StoreError):
-            a._signing_pub("bob")
+            a._signer("bob")
         a.config["signing"]["bob"] = crypto.b64e(b"\x04" + b"\x00" * 64)
         with self.assertRaises(store.StoreError):
-            a._signing_pub("bob")
+            a._signer("bob")
         with self.assertRaises(store.StoreError):
-            a._signing_pub("nobody")
+            a._signer("nobody")
 
     def test_removing_a_contact_forgets_their_key(self):
         self.pair("alice", "bob")
