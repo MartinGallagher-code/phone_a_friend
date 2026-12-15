@@ -11,14 +11,15 @@ An administrator can install paf for everyone on an Enterprise Linux host
 as an RPM. It puts ``paf`` in ``/usr/bin`` and its man page in section 1,
 and depends on the distribution's own ``cryptography`` package, so on a
 FIPS host it uses the system's validated OpenSSL. On EL9 it runs on the
-system ``python3``; on EL8, whose ``python3`` is 3.6, it runs on the
+system ``python3`` (and on EL10, Python 3.12); on EL8, whose ``python3``
+is 3.6, it runs on the
 ``python39`` module stream, which dnf installs with it.
 
-Build it from a checkout, on the release it is for (EL8 or EL9):
+Build it from a checkout, on the release it is for (EL8, EL9 or EL10):
 
 .. code-block:: bash
 
-   sudo dnf install rpm-build python3-devel python3-cryptography   # EL9
+   sudo dnf install rpm-build python3-devel python3-cryptography   # EL9, EL10
    sudo dnf install rpm-build python39-devel python39-cryptography # EL8
    bash tools/rpm.sh rpm out          # out/phoneafriend-VERSION-1.elN.noarch.rpm
    sudo dnf install out/phoneafriend-*.noarch.rpm
@@ -26,12 +27,12 @@ Build it from a checkout, on the release it is for (EL8 or EL9):
 
 The build runs the whole test suite against the distribution's
 ``cryptography`` before it writes the RPM. CI builds and installs it on
-Rocky Linux 8 and 9 for every change, and has two users chat with the
+Rocky Linux 8, 9 and 10 for every change, and has two users chat with the
 installed ``paf``, with OpenSSL in FIPS mode and out.
 
 A COPR repository, so hosts can ``dnf install phoneafriend`` and take
 updates with the rest of the system, is not published yet.
-``.copr/Makefile`` is ready for one: the README's
+``.copr/Makefile`` is ready for one, for EL8, EL9 and EL10: the README's
 `Building the RPMs on COPR <https://github.com/MartinGallagher-code/phone_a_friend#building-the-rpms-on-copr>`_
 says how to set it up.
 

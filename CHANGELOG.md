@@ -11,6 +11,19 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.13.1 — 2026-12-15
+
+### Changed
+
+- The RPM is built and tested on Rocky Linux 10 as well (PAF-046): CI's
+  `rpm` job gains EL10, where paf runs on the system Python 3.12 and
+  its cryptography, in and out of FIPS mode. The README's COPR steps add
+  the `epel-10-x86_64` chroot.
+- The README says how COPR builds paf, and what was checked before a
+  COPR project exists: `.copr/Makefile` makes the source RPM in a Fedora
+  container, and that source RPM builds, with its whole test suite, on
+  Rocky 8, 9 and 10.
+
 ## 2.13.0 — 2026-12-15
 
 ### Added

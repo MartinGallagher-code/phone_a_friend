@@ -211,11 +211,11 @@ can list the shared directory still sees:
 
 ## Install
 
-**As an RPM, on RHEL, Rocky or Alma 8 and 9:** `bash tools/rpm.sh rpm out`
+**As an RPM, on RHEL, Rocky or Alma 8, 9 and 10:** `bash tools/rpm.sh rpm out`
 on the release it is for, then `sudo dnf install out/phoneafriend-*.noarch.rpm`.
 It installs `paf` and `man paf`, and uses the distribution's
 `cryptography` (on EL8, the `python39` stream's); CI builds, installs and
-runs it on Rocky 8 and 9.
+runs it on Rocky 8, 9 and 10.
 [Installation](https://phone-a-friend.readthedocs.io/en/latest/installation.html)
 has the details.
 
@@ -530,7 +530,7 @@ service, so EL hosts install paf with dnf and take updates with the rest of
 the system. It needs a Fedora account; the owner sets it up once:
 
 1. In COPR, **New project** `phoneafriend`, with the chroots
-   `epel-8-x86_64` and `epel-9-x86_64`.
+   `epel-8-x86_64`, `epel-9-x86_64` and `epel-10-x86_64`.
 2. **Packages → New package**: source type **SCM**, clone URL
    `https://github.com/MartinGallagher-code/phone_a_friend`, committish
    `main`, build method **make srpm** (it runs `.copr/Makefile`, which
@@ -545,6 +545,13 @@ sudo dnf install dnf-plugins-core
 sudo dnf copr enable OWNER/phoneafriend
 sudo dnf install phoneafriend
 ```
+
+COPR makes the source RPM once, in a Fedora chroot, and builds it again in
+each EPEL chroot, where the spec picks that release's Python: `python39` on
+EL8, the system `python3` on EL9 and EL10. Both steps were run by hand in
+containers for 2.13.0 (PAF-046): the source RPM from `.copr/Makefile` on
+Fedora, then the build, with its full test suite, on Rocky 8, 9 and 10. No
+build has run on COPR itself until the project exists.
 
 COPR signs the packages with the project's own key. A site that only
 installs from its own signed repositories (Satellite, Pulp) mirrors them and
