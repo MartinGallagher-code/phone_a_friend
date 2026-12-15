@@ -149,6 +149,15 @@ sticky bit. Three cases fall outside them.
   running. The one exception is an acceptance, which is checked against the
   invites in the config on disk as well as in memory.
 
+Reporting a vulnerability
+-------------------------
+
+Report a vulnerability privately, through GitHub private vulnerability
+reporting, not in a public issue. `SECURITY.md
+<https://github.com/MartinGallagher-code/phone_a_friend/blob/main/SECURITY.md>`_
+says how, what is in scope, how quickly reports are answered, and which
+versions get fixes.
+
 Out of scope
 ------------
 
