@@ -143,12 +143,27 @@ RETIRED_KEEP = 52
 REFRESH_SECONDS = 60
 
 
+def _keep_weeks() -> int:
+    """Weeks a week's key, or a group's replaced key, is kept after it ends:
+    EPOCHS_KEEP, or ``$PAF_FS_KEEP_WEEKS`` (1 to 52) where a site sets it."""
+    try:
+        weeks = int(os.environ.get("PAF_FS_KEEP_WEEKS", ""))
+    except ValueError:
+        return EPOCHS_KEEP
+    return weeks if 1 <= weeks <= 52 else EPOCHS_KEEP
+
+
 def _clock() -> float:
     return time.time()
 
 
 def _week(ts: Optional[float] = None) -> int:
     return int((_clock() if ts is None else ts) // WEEK)
+
+
+def _key_hash(key_b64: str) -> str:
+    """What a group remembers of a key it deleted: enough to refuse it."""
+    return hashlib.sha256(key_b64.encode()).hexdigest()
 
 
 def _epochs_sig_data(doc: dict) -> bytes:
@@ -1069,11 +1084,16 @@ class Session:
 
     def _due_epochs(self, now: int) -> List[str]:
         """Our week keys whose time is up."""
-        return [w for w in self.config["epochs"] if int(w) + 1 + EPOCHS_KEEP <= now]
+        return [w for w in self.config["epochs"] if int(w) + 1 + _keep_weeks() <= now]
 
     def tend_epochs(self) -> None:
         """Make the week keys still to be made, and delete those whose time
-        is up, once what they open is in the history. Every log-in does it."""
+        is up, once what they open is in the history; and, with forward
+        secrecy on, change the keys of the groups this user owns once a week
+        and delete replaced group keys whose time is up. Every log-in does
+        it."""
+        if self.forward_secrecy:
+            self._tend_groups()
         now = _week()
         missing = self.forward_secrecy and any(
             str(w) not in self.config["epochs"] for w in range(now, now + EPOCHS_AHEAD))
@@ -1092,6 +1112,49 @@ class Session:
         self.save_config(change, self._publish_epochs)
         if due:
             audit.event("epoch_keys_deleted", self.name, weeks=len(due))
+
+    def _tend_groups(self) -> None:
+        """Group forward secrecy (PAF-026): a week-old key of a group we own
+        is changed; a replaced key whose time is up is deleted, once what it
+        opens is in the history."""
+        now = _clock()
+        changed = False
+        for gid in sorted(self.config["groups"]):
+            group = self.config["groups"][gid]
+            if self.group_deleted_until(gid) is not None:
+                continue
+            if "keyed_at" not in group:
+                group["keyed_at"] = now  # the week starts now
+                changed = True
+            meta = self.group_meta(gid) or {}
+            if meta.get("owner") == self.name and now - group["keyed_at"] >= WEEK:
+                self._rotate_group(gid, None)  # saves
+            retired = group.setdefault("retired", {})
+            for key in group.get("old_keys", []):
+                if key not in retired:
+                    retired[key] = now
+                    changed = True
+            due = [k for k in group.get("old_keys", [])
+                   if _week(retired[k]) + 1 + _keep_weeks() <= _week(now)]
+            if due:
+                self._keep_group_history(gid)
+                group["old_keys"] = [k for k in group["old_keys"] if k not in due]
+                forgotten = group.setdefault("forgotten", [])
+                for key in due:
+                    del retired[key]
+                    forgotten.append(_key_hash(key))
+                changed = True
+                audit.event("group_keys_deleted", self.name, group=gid, keys=len(due))
+        if changed:
+            self.save_config()
+
+    def _keep_group_history(self, gid: str) -> None:
+        """Copy every message of a group we can read into the history."""
+        files = self.list_message_files("grp", gid)
+        for fname, msg in self.load_messages("grp", gid, files).items():
+            if msg.get("auth") != "refused":
+                self._keep("grp", gid, fname,
+                           {k: v for k, v in msg.items() if k != "auth"})
 
     def _publish_epochs(self) -> None:
         """Write users/<name>/epochs.json: the public halves of the week
@@ -1221,17 +1284,19 @@ class Session:
                 "history_key", crypto.b64e(crypto.new_symmetric_key())))
         return crypto.b64d(self.config["history_key"])
 
-    def _history_place(self, target: str, make: bool) -> Optional[Tuple[str, bytes, bytes]]:
+    def _history_place(self, kind: str, target: str,
+                       make: bool) -> Optional[Tuple[str, bytes, bytes]]:
         key = self._history_key(make)
         if key is None:
             return None
-        tag = crypto.hkdf(key, b"paf-history|dm|" + target.encode()).hex()[:32]
+        tag = crypto.hkdf(
+            key, b"paf-history|" + kind.encode() + b"|" + target.encode()).hex()[:32]
         return (os.path.join(self.shared.history_dir(self.name), tag), key,
                 b"paf-history|" + tag.encode() + b"|")
 
-    def _keep(self, target: str, fname: str, msg: dict) -> None:
-        """Copy a forward-secret message into the history."""
-        directory, key, aad = self._history_place(target, True)
+    def _keep(self, kind: str, target: str, fname: str, msg: dict) -> None:
+        """Copy a message into the history."""
+        directory, key, aad = self._history_place(kind, target, True)
         path = os.path.join(directory, fname)
         if os.path.exists(path):
             return
@@ -1240,8 +1305,8 @@ class Session:
         blob = crypto.sym_encrypt(key, json.dumps(msg).encode(), aad + fname.encode())
         _atomic_write(path, _wrap("blob", blob), PRIVATE_FILE_MODE)
 
-    def _history_names(self, target: str) -> List[str]:
-        place = self._history_place(target, False)
+    def _history_names(self, kind: str, target: str) -> List[str]:
+        place = self._history_place(kind, target, False)
         if place is None:
             return []
         try:
@@ -1249,9 +1314,9 @@ class Session:
         except OSError:
             return []
 
-    def _history_msg(self, target: str, fname: str) -> Optional[dict]:
+    def _history_msg(self, kind: str, target: str, fname: str) -> Optional[dict]:
         """A message from the history (which exists: it lists ``fname``)."""
-        directory, key, aad = self._history_place(target, True)
+        directory, key, aad = self._history_place(kind, target, True)
         try:
             with open(os.path.join(directory, fname), "rb") as fh:
                 wrapper = json.loads(fh.read())
@@ -2035,16 +2100,18 @@ class Session:
             and self.shared.user_exists(n)
         )
 
-    def _rotate_group(self, gid: str, gone: str) -> str:
+    def _rotate_group(self, gid: str, gone: Optional[str]) -> str:
         """Give the group a new key, sealed to each member on its roster,
-        after ``gone`` was removed or left. Returns what happened, for the
-        user. The key does not change while a member on the roster runs a
+        after ``gone`` was removed or left, or (``gone`` None) because the
+        key is a week old and forward secrecy is on. Returns what happened,
+        for the user. The key does not change while a member on the roster runs a
         paf that could not take it, or while someone who has written in the
         group is not on the roster: nobody is cut off silently."""
         group = self.config["groups"][gid]
-        # who is out, and the key they could hold when they went
-        group.setdefault("removed", {}).setdefault(gone, group["key"])
-        removed = sorted(group["removed"])
+        if gone is not None:
+            # who is out, and the key they could hold when they went
+            group.setdefault("removed", {}).setdefault(gone, group["key"])
+        removed = sorted(group.get("removed", {}))
         roster = [n for n in self.group_roster(gid) if n != gone]
         blocker = self._rotation_blocker(roster)
         unlisted = self._unlisted_writers(gid, roster + removed + [self.name])
@@ -2056,6 +2123,7 @@ class Session:
                 "removed, the key can change"
             )
         if blocker is not None:
+            group["keyed_at"] = _clock()  # try again in a week, not every log-in
             self.save_config()
             audit.event("group_key_kept", self.name, group=gid, reason=blocker)
             return f"the group key was not changed: {blocker}"
@@ -2082,10 +2150,13 @@ class Session:
         group["old_keys"] = old_keys
         group["key"] = new
         group["epoch"] = epoch
+        group["keyed_at"] = _clock()
+        group.setdefault("retired", {}).setdefault(old_keys[0], _clock())
         self.save_config()
         self._ensure_member_record(gid)
         audit.event(
-            "group_rekeyed", self.name, group=gid, epoch=epoch, members=len(roster)
+            "group_rekeyed", self.name, group=gid, epoch=epoch, members=len(roster),
+            reason="weekly" if gone is None else None,
         )
         sent = ", ".join(roster) if roster else "nobody else"
         return f"new group key sent to {sent}"
@@ -2109,8 +2180,10 @@ class Session:
         new = payload["group_key"]
         known = [group["key"]] + group.get("old_keys", [])
         old_keys = list(group.get("old_keys", []))
+        forgotten = set(group.get("forgotten", []))
         for item in _key_list(payload.get("old_keys")) + [new]:
-            if item not in known and item not in old_keys:
+            # a key deleted for forward secrecy is not taken back
+            if item not in known and item not in old_keys and _key_hash(item) not in forgotten:
                 old_keys.append(item)
         mine = group.get("epoch", 0)
 
@@ -2128,7 +2201,11 @@ class Session:
                 old_keys.append(group["key"])
             old_keys = [k for k in old_keys if k != new]
             group["key"], group["epoch"] = new, epoch
+            group["keyed_at"] = _clock()
         group["old_keys"] = old_keys
+        retired = group.setdefault("retired", {})
+        for item in old_keys:
+            retired.setdefault(item, _clock())  # replaced from now on
         audit.event("group_key_received", self.name, peer=sender, group=gid, epoch=epoch)
         self._ensure_member_record(gid)
         return f"{sender} changed the key of #{group['name']}", None
@@ -2418,6 +2495,7 @@ class Session:
         self.config["groups"][gid] = {
             "name": group_name.strip(),
             "key": crypto.b64e(key),
+            "keyed_at": _clock(),
         }
         self._write_group_meta(
             gid, {"id": gid, "owner": self.name, "created": time.time()},
@@ -2728,14 +2806,14 @@ class Session:
         else:
             weeks, fs_key = fs
             # our copy first: once our week key is gone, it is the only one
-            self._keep(target, fname, msg)
+            self._keep("dm", target, fname, msg)
             data = json.dumps({"v": FS_FORMAT, "weeks": weeks, "blob": crypto.b64e(
                 crypto.sym_encrypt(fs_key, json.dumps(msg).encode(), aad))}).encode()
         _atomic_write(os.path.join(directory, fname), data, PUBLIC_FILE_MODE)
         return dict(msg, auth="signed")
 
     def list_message_files(self, kind: str, target: str) -> List[str]:
-        names = set(self._history_names(target)) if kind == "dm" else set()
+        names = set(self._history_names(kind, target))
         for directory in self._message_dirs(kind, target):
             try:
                 names.update(f for f in os.listdir(directory) if f.endswith(".json"))
@@ -2769,9 +2847,9 @@ class Session:
         legacy_key = None
         pubs: Dict[str, Optional[bytes]] = {}
         out: Dict[str, dict] = {}
-        kept_names = set(self._history_names(target)) if kind == "dm" else set()
+        kept_names = set(self._history_names(kind, target))
         for fname in filenames:
-            kept = self._history_msg(target, fname) if fname in kept_names else None
+            kept = self._history_msg(kind, target, fname) if fname in kept_names else None
             if kept is not None:
                 out[fname] = self._vet_message(kind, target, aad, fname, kept, pubs)
                 continue
@@ -2799,7 +2877,7 @@ class Session:
                 if isinstance(msg, dict) and "text" in msg:
                     out[fname] = self._vet_message(kind, target, aad, fname, msg, pubs)
                     if version == FS_FORMAT and out[fname]["auth"] == "signed":
-                        self._keep(target, fname, msg)
+                        self._keep("dm", target, fname, msg)
                     if (
                         version is None
                         and key is not None

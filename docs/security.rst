@@ -327,8 +327,7 @@ read what a member who has not yet seen it writes with the old one.
 Out of scope
 ------------
 
-* Forward secrecy for group messages, and for direct messages unless
-  both users turn it on (:doc:`forward-secrecy`).
+* Forward secrecy, unless users turn it on (:doc:`forward-secrecy`).
 * Messages with no signature, shown ``(unsigned)``: those dated before
   their sender began signing, or from a member on an older paf, prove only
   that their writer holds the conversation's key (*Signed messages*,

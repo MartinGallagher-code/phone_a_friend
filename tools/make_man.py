@@ -40,6 +40,9 @@ ENVIRONMENT = [
      "1 to refuse to run unless OpenSSL is in FIPS mode."),
     ("PAF_FIPS_WARNING",
      "0 to silence the warning printed when OpenSSL is not in FIPS mode."),
+    ("PAF_FS_KEEP_WEEKS",
+     "Weeks a forward-secrecy key is kept after its week ends, 1 to 52; 2 "
+     "if not set. A site sets it for every user, in /etc/profile.d say."),
     ("PAF_PIN",
      "A smart card's PIN; otherwise paf asks for it. The same caution as "
      "PAF_PASSPHRASE applies, and more: wrong PINs lock the card."),

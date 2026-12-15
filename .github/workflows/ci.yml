@@ -200,7 +200,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build the source and noarch RPMs
         run: |
-          dnf -y -q install rpm-build tar ${{ matrix.python }}-devel ${{ matrix.python }}-cryptography
+          # --nobest, and one retry from a fresh mirror: a mirror caught
+          # mid-sync can offer an rpm-build whose rpm it does not have yet.
+          pkgs="rpm-build tar ${{ matrix.python }}-devel ${{ matrix.python }}-cryptography"
+          dnf -y -q --nobest install $pkgs || { dnf clean all && dnf -y -q --nobest install $pkgs; }
           bash tools/rpm.sh rpm out
       - name: Install it with dnf, then two users chat
         run: |

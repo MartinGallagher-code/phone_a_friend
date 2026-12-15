@@ -99,7 +99,7 @@ class OptInTest(Case):
         (wrapper,) = self.files(self.alice, "bob").values()
         self.assertEqual(wrapper["v"], crypto.FORMAT)
         self.assertFalse(os.path.exists(self.shared.epochs_path("alice")))
-        self.assertEqual(self.alice._history_names("bob"), [])
+        self.assertEqual(self.alice._history_names("dm", "bob"), [])
 
     def test_one_side_on_is_not_enough(self):
         self.alice.set_forward_secrecy(True)
@@ -125,8 +125,8 @@ class OptInTest(Case):
         self.assertEqual(self.texts(self.alice, "bob"), ["secret"])
         hist = self.shared.history_dir("alice")
         self.assertEqual(stat.S_IMODE(os.stat(hist).st_mode), 0o700)
-        self.assertEqual(len(self.alice._history_names("bob")), 1)
-        self.assertEqual(len(self.bob._history_names("alice")), 1)  # kept on read
+        self.assertEqual(len(self.alice._history_names("dm", "bob")), 1)
+        self.assertEqual(len(self.bob._history_names("dm", "alice")), 1)  # kept on read
         self.assertIn("event=forward_secrecy", self.audit_text())
 
     def test_a_2x_contact_or_a_forged_epochs_file(self):
@@ -249,31 +249,31 @@ class HistoryTest(Case):
     def test_a_broken_history_entry_falls_back_to_the_message(self):
         self.both_on()
         self.alice.send_message("dm", "bob", "x")
-        directory = self.alice._history_place("bob", False)[0]
+        directory = self.alice._history_place("dm", "bob", False)[0]
         (fname,) = os.listdir(directory)
         with open(os.path.join(directory, fname), "w") as fh:
             fh.write("{}")
         self.assertEqual(self.texts(self.alice, "bob"), ["x"])
         blob = crypto.sym_encrypt(self.alice._history_key(False), b"[1]",
-                                  self.alice._history_place("bob", False)[2]
+                                  self.alice._history_place("dm", "bob", False)[2]
                                   + fname.encode())
         with open(os.path.join(directory, fname), "wb") as fh:
             fh.write(store._wrap("blob", blob))
-        self.assertIsNone(self.alice._history_msg("bob", fname))
+        self.assertIsNone(self.alice._history_msg("dm", "bob", fname))
 
     def test_kept_once(self):
         self.both_on()
         self.alice.send_message("dm", "bob", "x")
-        (fname,) = self.alice._history_names("bob")
+        (fname,) = self.alice._history_names("dm", "bob")
         with mock.patch.object(store, "_atomic_write") as write:
-            self.alice._keep("bob", fname, {"text": "y"})
+            self.alice._keep("dm", "bob", fname, {"text": "y"})
         write.assert_not_called()
 
     def test_unreadable_history_dir(self):
         self.both_on()
         self.alice._history_key(True)
         with mock.patch.object(store.os, "listdir", side_effect=PermissionError):
-            self.assertEqual(self.alice._history_names("bob"), [])
+            self.assertEqual(self.alice._history_names("dm", "bob"), [])
 
     def test_a_message_no_week_key_opens(self):
         self.both_on()
@@ -303,6 +303,98 @@ class HistoryTest(Case):
             self.alice._keep_history()
 
 
+class WindowTest(unittest.TestCase):
+    def test_override(self):
+        for value, weeks in (("", 2), ("1", 1), ("52", 52), ("0", 2),
+                             ("53", 2), ("two", 2)):
+            with self.subTest(value=value), \
+                    mock.patch.dict(os.environ, {"PAF_FS_KEEP_WEEKS": value}):
+                self.assertEqual(store._keep_weeks(), weeks)
+
+
+class GroupTest(Case):
+    def setUp(self):
+        super().setUp()
+        self.carol = Session.register(self.shared, "carol", "pw-c")
+        self.gid = self.alice.create_group("g")
+        for s in (self.bob, self.carol):
+            self.alice.invite_group(self.gid, s.name)
+            (fname, payload), = s.list_invites()
+            s.accept_invite(fname, payload)
+        self.alice.process_replies()
+
+    def read(self, s):
+        files = s.list_message_files("grp", self.gid)
+        return sorted(m["text"] for m in s.load_messages("grp", self.gid, files).values())
+
+    def test_weekly_key_and_forgetting(self):
+        self.both_on()
+        first = self.alice.config["groups"][self.gid]["key"]
+        self.bob.send_message("grp", self.gid, "week one")
+        self.clock.weeks(1)
+        alice = self.login("alice")  # owner: a week-old key changes
+        self.assertNotEqual(alice.config["groups"][self.gid]["key"], first)
+        self.assertIn("reason=weekly", self.audit_text())
+        bob = self.login("bob")
+        bob.process_replies()
+        self.assertEqual(self.read(bob), ["week one"])
+        bob.send_message("grp", self.gid, "week two")
+        self.clock.weeks(3)
+        bob = self.login("bob")  # keeps, then deletes the first key
+        group = bob.config["groups"][self.gid]
+        self.assertNotIn(first, group.get("old_keys", []))
+        self.assertEqual(len(group["forgotten"]), 1)
+        self.assertIn("event=group_keys_deleted", self.audit_text())
+        self.assertEqual(self.read(bob), ["week one", "week two"])
+        shutil.rmtree(self.shared.history_dir("bob"))
+        self.assertNotIn("week one", self.read(self.login("bob")))
+        # carol, still on the first key, sends it back: it is not taken
+        bob = self.login("bob")
+        group = bob.config["groups"][self.gid]
+        payload = {"group_id": self.gid, "from": "carol", "group_key": group["key"],
+                   "epoch": group["epoch"], "old_keys": [first]}
+        bob._take_rekey(payload)
+        self.assertNotIn(first, group["old_keys"])
+
+    def test_only_the_owner_changes_the_key(self):
+        self.both_on()
+        key = self.bob.config["groups"][self.gid]["key"]
+        self.clock.weeks(1)
+        bob = self.login("bob")
+        self.assertEqual(bob.config["groups"][self.gid]["key"], key)
+
+    def test_a_key_that_cannot_change_waits_a_week(self):
+        self.both_on()
+        self.clock.weeks(1)
+        with mock.patch.object(Session, "_rotation_blocker", return_value="old paf"):
+            alice = self.login("alice")
+        self.assertIn("event=group_key_kept", self.audit_text())
+        self.assertEqual(alice.config["groups"][self.gid]["keyed_at"], self.clock.now)
+
+    def test_an_older_group_and_a_deleted_one(self):
+        self.both_on()
+        del self.alice.config["groups"][self.gid]["keyed_at"]
+        other = self.alice.create_group("h")
+        self.alice.delete_group(other)
+        self.alice._tend_groups()
+        self.assertEqual(self.alice.config["groups"][self.gid]["keyed_at"], self.clock.now)
+        self.assertNotIn("retired", self.alice.config["groups"][other])
+
+    def test_old_keys_from_before_get_their_clock_started(self):
+        self.both_on()
+        self.clock.weeks(1)
+        alice = self.login("alice")
+        group = alice.config["groups"][self.gid]
+        group["retired"] = {}  # as a paf before 2.11 left it
+        alice._tend_groups()
+        self.assertEqual(set(group["retired"]), set(group["old_keys"]))
+
+    def test_off_changes_nothing(self):
+        key = self.alice.config["groups"][self.gid]["key"]
+        self.clock.weeks(5)
+        self.assertEqual(self.login("alice").config["groups"][self.gid]["key"], key)
+
+
 class CliTest(Case):
     def run_cli(self, user, *argv):
         out = io.StringIO()
@@ -318,12 +410,15 @@ class CliTest(Case):
         self.assertIn("bob: not forward secret\n", out)
         out = self.run_cli("alice", "forward-secrecy", "on")
         self.assertIn("forward secrecy: on", out)
-        self.assertIn("must run paf 2.10", out)
+        self.assertIn("must run paf 2.11", out)
         self.assertIn("bob has not turned it on", out)
         self.run_cli("bob", "forward-secrecy", "on")
         out = self.run_cli("alice", "forward-secrecy")
         self.assertIn("bob: forward secret", out)
         self.assertIn("(unread: 0)  forward secret", self.run_cli("alice", "status"))
+        self.alice.create_group("club")
+        self.assertIn("groups you own, whose key changes weekly: #club",
+                      self.run_cli("alice", "forward-secrecy"))
         self.assertIn("forward secrecy: off", self.run_cli("alice", "forward-secrecy", "off"))
 
 

@@ -382,7 +382,7 @@ def cmd_forward_secrecy(args) -> None:
         s.set_forward_secrecy(args.state == "on")
     print(f"forward secrecy: {'on' if s.forward_secrecy else 'off'}")
     if args.state == "on":
-        print("every device you log in from must run paf 2.10 or later: an "
+        print("every device you log in from must run paf 2.11 or later: an "
               "older one cannot read forward-secret messages")
     for c in sorted(s.config["contacts"]):
         if s.forward_secret(c):
@@ -391,6 +391,11 @@ def cmd_forward_secrecy(args) -> None:
             print(f"  {c}: not forward secret" + (
                 "" if not s.forward_secrecy else
                 f" ({c} has not turned it on, or runs a paf older than 2.10)"))
+    owned = [g["name"] for gid, g in sorted(s.config["groups"].items())
+             if (s.group_meta(gid) or {}).get("owner") == s.name]
+    if s.forward_secrecy and owned:
+        print("groups you own, whose key changes weekly: "
+              + ", ".join("#" + n for n in owned))
 
 
 def cmd_status(args) -> None:
@@ -541,7 +546,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser(
         "forward-secrecy",
         help="show which chats are forward secret; on/off: turn it on for "
-        "yours (every device you use must run paf 2.10 or later)",
+        "yours (every device you use must run paf 2.11 or later)",
     )
     p.add_argument("state", nargs="?", choices=["on", "off"])
     p = sub.add_parser(
