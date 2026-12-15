@@ -59,6 +59,10 @@ EVENTS = {
     "key_changed": "peer's identity.json started publishing another key",
     "key_verified": "the user compared safety numbers with peer and accepted",
     "refused": "an invite or reply was refused, with the reason",
+    "message_refused": (
+        "a message claiming to be from peer was not signed by peer's key, "
+        "with the group or chat it was in, its file and the reason"
+    ),
 }
 
 SOCKETS = ("/dev/log", "/var/run/syslog")

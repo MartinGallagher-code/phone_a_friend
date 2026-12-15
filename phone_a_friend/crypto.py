@@ -24,6 +24,11 @@ OpenSSL that the ``cryptography`` package is bound to:
   with HMAC-SHA256 (FIPS 198-1) under a key derived from the static-static
   ECDH secret of sender and recipient, so only the claimed sender could
   have written them.
+* Each chat message is signed with its sender's identity key, ECDSA on
+  P-256 with SHA-256 (FIPS 186-5), so a member of a group, who holds the
+  group key, still cannot write as another member. The one key serves both
+  key agreement and signatures, so a signature is tied to the key that
+  safety numbers verify.
 * A pair's safety number, which two people compare to verify each other's
   keys, is SHA-256 (FIPS 180-4) over both public keys.
 * The per-user config file is encrypted with a key derived from the user's
@@ -259,6 +264,21 @@ def mac_ok(key: bytes, data: bytes, tag: bytes) -> bool:
     try:
         h.verify(tag)
     except InvalidSignature:
+        return False
+    return True
+
+
+def sign(priv: ec.EllipticCurvePrivateKey, data: bytes) -> bytes:
+    """An ECDSA P-256 / SHA-256 signature of ``data`` (DER)."""
+    return priv.sign(data, ec.ECDSA(hashes.SHA256()))
+
+
+def verify(pub: bytes, data: bytes, sig: bytes) -> bool:
+    """Whether ``sig`` is the signature of ``data`` by the holder of the
+    P-256 public key ``pub``."""
+    try:
+        load_public_key(pub).verify(sig, data, ec.ECDSA(hashes.SHA256()))
+    except (InvalidSignature, ValueError):
         return False
     return True
 

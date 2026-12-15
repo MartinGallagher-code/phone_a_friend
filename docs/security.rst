@@ -17,6 +17,9 @@ Security model
 * Invites and invite replies are "sealed" (ephemeral P-256 ECDH → HKDF →
   AES-256-GCM) to the recipient's public identity key.
 * All ciphertexts are authenticated (AEAD); tampered files are ignored.
+* Every message is signed with its sender's identity key (since 2.5;
+  *Signed messages*, below), so a member of a group cannot write as
+  another.
 * When someone is removed from a group or leaves it, the group gets a new
   key, sent to the members who stay (since 2.4; *Changing a group's key*,
   below).
@@ -163,6 +166,43 @@ reporting, not in a public issue. `SECURITY.md
 says how, what is in scope, how quickly reports are answered, and which
 versions get fixes.
 
+Signed messages
+---------------
+
+The conversation's key shows only that a message was written by someone
+who holds it: in a group, any member. So since 2.5 each message also
+carries ``"sig"``, an ECDSA signature (P-256, SHA-256; FIPS 186-5) by its
+sender's identity key, inside the encrypted file. It covers the
+conversation (its AAD: the DM's pair or the group's id), the file's name,
+and the message's sender, time and text, so a signed message cannot be
+changed, given another sender or time, or copied into another file or
+another conversation.
+
+Each reader checks it against the key it holds for the sender, the same one
+replies are checked against: their stored key if they are a contact (the
+key safety numbers verify), otherwise the one their ``identity.json``
+publishes. In a direct chat the sender must also be one of the two people
+in it. A message that fails is not shown as its claimed sender's: it shows
+as ``?`` with "refused a message claiming to be from alice: it is not signed
+by alice's key" in place of its text, and the refusal goes to the audit log
+(``message_refused``) once per message.
+
+A message with no signature is shown with ``(unsigned)`` after its sender's
+name. Every message paf wrote before 2.5 is one, and so is every message
+from a member still on an older paf: such a message proves only that its
+writer holds the conversation's key, as before, and a member who wants to
+pass something off as another's can always leave the signature out. Read
+``(unsigned)`` as "not proven". Clients before 2.5 read signed messages as
+they read any other, and pass the signature by.
+
+The signature is made with the same P-256 key as the user's key agreement,
+so that a signature is tied to the key that safety numbers verify, with no
+second key to exchange and check. SP 800-57 Part 1 asks that a key serve one
+purpose; a site whose assessors hold to that should know that this key
+serves two (ECDH and ECDSA). A message signed with a key its sender no
+longer has, after they registered again, is refused like any other whose
+signature does not match.
+
 Changing a group's key
 ----------------------
 
@@ -216,8 +256,9 @@ Out of scope
 ------------
 
 * Forward secrecy / key rotation.
-* Authenticating each message beyond conversation-key possession: anyone
-  who holds a group's key can write in it as any member.
+* Messages with no signature: those written before 2.5, or by a member on
+  an older paf, prove only that their writer holds the conversation's key
+  (*Signed messages*, above).
 * Your first key for someone, which comes from their ``identity.json`` on
   trust: compare safety numbers.
 * Replays where everyone shares one Unix account: someone who copied a
@@ -358,6 +399,8 @@ refused file cannot start a line of its own. The events:
      - the user compared safety numbers with peer and accepted
    * - ``refused``
      - an invite or reply was refused, with the reason
+   * - ``message_refused``
+     - a message claiming to be from peer was not signed by peer's key, with the group or chat it was in, its file and the reason
 
 Never logged: passphrases, keys, message text, group names (a group is named
 by its id, which the shared directory already shows), and sending or reading
@@ -395,6 +438,9 @@ FIPS-approved:
      - HMAC-SHA256 under an HKDF-SHA256 key from the static-static ECDH
        secret (and, for a group removal, the group key)
      - FIPS 198-1
+   * - signatures on messages
+     - ECDSA on NIST P-256 with SHA-256, by the sender's identity key
+     - FIPS 186-5
    * - safety numbers
      - SHA-256 over both public keys
      - FIPS 180-4

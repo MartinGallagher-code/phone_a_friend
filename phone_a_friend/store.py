@@ -229,6 +229,27 @@ def _msg_filename() -> str:
     return f"{time.time_ns():020d}-{secrets.token_hex(4)}.json"
 
 
+def _message_sig_data(aad: bytes, fname: str, msg: dict) -> bytes:
+    """What a message's signature covers (PAF-025): its conversation (by its
+    AAD), its file name, so it cannot be copied into another file, and its
+    sender, time and text."""
+    return json.dumps(
+        ["paf-msg-sig-v1", aad.hex(), fname, msg["from"], msg["ts"], msg["text"]]
+    ).encode()
+
+
+def sender_label(msg: dict) -> str:
+    """Who a loaded message is from, as it is to be shown: the sender's name,
+    with "(unsigned)" after it for a message that carries no signature (one
+    written by paf before 2.5.0), and "?" for one that was refused."""
+    sender = msg.get("from")
+    if not isinstance(sender, str):
+        return "?"
+    if msg.get("auth") == "unsigned":
+        return f"{sender} (unsigned)"
+    return sender
+
+
 def _ts_of(filename: str) -> float:
     try:
         return int(filename.split("-", 1)[0]) / 1e9
@@ -341,6 +362,7 @@ class Session:
         self._notices: List[str] = []  # from list_invites: take_notices()
         self._ident_seen: Dict[str, tuple] = {}  # check_contact_keys' cache
         self._recorded: set = set()  # (gid, key) we hold a member record for
+        self._refused_msgs: set = set()  # (target, file) of refused messages logged
 
     # ------------------------------------------------------------ accounts
     @staticmethod
@@ -1825,14 +1847,15 @@ class Session:
         if kind == "grp" and self.group_deleted_until(target) is not None:
             raise StoreError("that group has been deleted - it is read-only")
         _make_dir(directory, DROP_DIR_MODE)
+        fname = _msg_filename()
         msg = {"from": self.name, "ts": time.time(), "text": text}
+        sig = crypto.sign(self.priv, _message_sig_data(aad, fname, msg))
+        msg["sig"] = crypto.b64e(sig)
         blob = crypto.sym_encrypt(key, json.dumps(msg).encode(), aad)
         _atomic_write(
-            os.path.join(directory, _msg_filename()),
-            _wrap("blob", blob),
-            PUBLIC_FILE_MODE,
+            os.path.join(directory, fname), _wrap("blob", blob), PUBLIC_FILE_MODE
         )
-        return msg
+        return dict(msg, auth="signed")
 
     def list_message_files(self, kind: str, target: str) -> List[str]:
         names = set()
@@ -1848,6 +1871,11 @@ class Session:
     ) -> Dict[str, dict]:
         """Decrypt the given message files; undecryptable files are skipped.
 
+        Each message's signature is checked (:meth:`_vet_message`): a
+        message gets ``"auth"``, which is ``"signed"``, ``"unsigned"`` or
+        ``"refused"``; a refused one is replaced by a notice with no
+        ``"from"``, so it is never shown as its claimed sender's.
+
         A message 0.x wrote is read with the 0.x key; if it is one of ours
         and the conversation has a current key, it is re-encrypted in place
         (only its owner may replace a file in the sticky directory)."""
@@ -1862,6 +1890,7 @@ class Session:
             # PAF-024: what was sent before a key change opens with an old key
             keys = [crypto.group_message_key(k, target) for k in self._group_keys(target)]
         legacy_key = None
+        pubs: Dict[str, Optional[bytes]] = {}
         out: Dict[str, dict] = {}
         for fname in filenames:
             path = self._message_path(dirs, fname)
@@ -1884,7 +1913,7 @@ class Session:
                     continue
                 msg = json.loads(plain)
                 if isinstance(msg, dict) and "text" in msg:
-                    out[fname] = msg
+                    out[fname] = self._vet_message(kind, target, aad, fname, msg, pubs)
                     if (
                         version is None
                         and key is not None
@@ -1897,6 +1926,63 @@ class Session:
             ):
                 continue
         return out
+
+    def _vet_message(
+        self, kind: str, target: str, aad: bytes, fname: str, msg: dict,
+        pubs: Dict[str, Optional[bytes]],
+    ) -> dict:
+        """A decrypted message as it is to be shown (PAF-025).
+
+        One with no signature is from a paf older than 2.5.0 and is marked
+        ``"unsigned"``. One whose signature is not its claimed sender's, by
+        the key we hold for them (:meth:`_known_pub`), is refused: it comes
+        back as a notice with no sender, and the refusal is logged once.
+        ``pubs`` caches each sender's key for one call."""
+        if "sig" not in msg:
+            return dict(msg, auth="unsigned")
+        sender = msg.get("from")
+        named = isinstance(sender, str) and bool(SAFE_NAME.match(sender))
+        reason = None
+        if not named:
+            reason = "it names no sender"
+        elif kind == "dm" and sender not in (self.name, target):
+            reason = "the sender is not in this chat"
+        else:
+            if sender not in pubs:
+                try:
+                    pubs[sender] = (
+                        self.pub if sender == self.name else self._known_pub(sender)
+                    )
+                except StoreError:
+                    pubs[sender] = None
+            pub = pubs[sender]
+            try:
+                good = pub is not None and crypto.verify(
+                    pub, _message_sig_data(aad, fname, msg), crypto.b64d(msg["sig"])
+                )
+            except (KeyError, TypeError, ValueError, AttributeError):
+                good = False
+            if pub is None:
+                reason = f"there is no key for {sender}"
+            elif not good:
+                reason = f"it is not signed by {sender}'s key"
+        if reason is None:
+            return dict(msg, auth="signed")
+        if (target, fname) not in self._refused_msgs:
+            self._refused_msgs.add((target, fname))
+            where = {"group": target} if kind == "grp" else {"chat": target}
+            audit.event(
+                "message_refused", self.name, peer=sender if named else None,
+                file=fname, reason=reason, **where,
+            )
+        ts = msg.get("ts")
+        if isinstance(ts, bool) or not isinstance(ts, (int, float)):
+            ts = _ts_of(fname)
+        claimed = sender if named else "someone"
+        return {
+            "ts": ts, "auth": "refused",
+            "text": f"[refused a message claiming to be from {claimed}: {reason}]",
+        }
 
     @staticmethod
     def _reencrypt(path: str, key: bytes, plain: bytes, aad: bytes) -> None:

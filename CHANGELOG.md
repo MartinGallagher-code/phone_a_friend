@@ -11,6 +11,38 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.5.0 — 2026-12-15
+
+Every message is signed by its sender (PAF-025).
+
+### Added
+
+- **Signed messages.** Every message paf sends carries an ECDSA signature
+  (P-256, SHA-256; FIPS 186-5) by its sender's identity key, inside the
+  encryption. It covers the conversation, the file's name, and the sender,
+  time and text. Each reader checks it against the key it holds for the
+  sender, so a member who holds a group's key can no longer write in it as
+  another member, change someone's message, or copy it into another file or
+  conversation. A message that fails shows as `?` with "refused a message
+  claiming to be from alice: …" in place of its text, in the TUI, `paf read`
+  and `paf search`, and is never shown as that sender's.
+- **`message_refused`** in the audit log, once per refused message, with the
+  group or chat, the file and the reason.
+- `docs/security.rst`, *Signed messages*; the signature in its table of
+  algorithms; the message format in `docs/storage.rst`.
+
+### Changed
+
+- **A message with no signature shows `(unsigned)` after its sender's
+  name**: every message written before 2.5, and every one from a member on
+  an older paf. It proves only that its writer holds the conversation's key.
+  Older clients read signed messages as before.
+- The signature uses the same P-256 key as key agreement, so it is tied to
+  the key safety numbers verify; `docs/security.rst` notes that SP 800-57
+  asks for one purpose per key.
+- The website no longer says paf has no key rotation (groups have had it
+  since 2.4.0), and its table of protections lists message signatures.
+
 ## 2.4.0 — 2026-12-15
 
 A group's key changes when someone is removed or leaves (PAF-024).

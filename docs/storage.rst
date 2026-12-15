@@ -49,6 +49,10 @@ holds one per member for each key they have held. ``identity.json`` also
 lists what its user's client can do, ``"features"``: ``"group-rekey"`` from
 2.4.
 
+Inside its encryption, a message is ``{"from", "ts", "text"}``, and since
+2.5 ``"sig"`` too: its sender's ECDSA signature over the conversation, the
+file's name and those three (:doc:`security`, *Signed messages*).
+
 **Renaming and deleting a group** (PAF-004). Only the owner may, and the
 filesystem agrees: the group directory and its ``meta.json`` belong to them.
 A rename rewrites ``meta.json`` (atomically, so a reader never sees half a

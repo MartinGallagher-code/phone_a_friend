@@ -16,7 +16,7 @@ import sys
 import time
 
 from . import __copyright__, __version__, audit, crypto
-from .store import SharedDir, Session, StoreError
+from .store import SharedDir, Session, StoreError, sender_label
 
 VERSION_TEXT = f"""\
 phone_a_friend (paf) {__version__}
@@ -239,7 +239,7 @@ def cmd_read(args) -> None:
     for fname in files:
         m = msgs.get(fname)
         if m:
-            print(f"[{m['from']}] {m['text']}")
+            print(f"[{sender_label(m)}] {m['text']}")
     s.mark_read(kind, target)
 
 
@@ -268,7 +268,7 @@ def cmd_search(args) -> None:
         print(f"{name}:")
         for _, m in hits:
             stamp = time.strftime("%Y-%m-%d %H:%M", time.localtime(m.get("ts", 0)))
-            print(f"  {stamp} [{m.get('from', '?')}] {m['text']}")
+            print(f"  {stamp} [{sender_label(m)}] {m['text']}")
 
 
 def cmd_presence(args) -> None:
