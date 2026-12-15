@@ -78,7 +78,11 @@ and its FIPS provider:
 ``paf --version`` ends with the OpenSSL in use and whether it is in FIPS
 mode. When it is not, every ``paf`` command prints one warning on stderr and
 carries on (the TUI says so on its status line); ``PAF_FIPS_WARNING=0``
-silences it.
+silences it. To have paf refuse to run instead, set ``PAF_FIPS_REQUIRED=1``
+for everyone (for example in ``/etc/profile.d/paf.sh``): every command and
+the TUI then exit with status 3 when OpenSSL is not in FIPS mode. What paf
+does and does not claim about FIPS 140-3 is in :doc:`security`, *What paf
+claims*.
 
 Set up a shared directory
 -------------------------

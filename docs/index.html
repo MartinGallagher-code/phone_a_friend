@@ -1037,8 +1037,12 @@ python3 -m venv --system-site-packages ~/paf-venv
 ~/paf-venv/bin/paf --version    # last line: "FIPS mode on"</code></pre></div>
         <p><code>paf --version</code> ends with the OpenSSL in use and whether
           it is in FIPS mode. When it is not, paf warns once and carries on, and
-          the TUI says so on its status line. CI runs the whole test suite on
+          the TUI says so on its status line; with <code>PAF_FIPS_REQUIRED=1</code>
+          it refuses to run instead. CI runs the whole test suite on
           Rocky Linux 9 with OpenSSL in FIPS mode.</p>
+        <p class="small">paf is not itself a validated module: it relies on the
+          host's. The manual says exactly
+          <a href="https://phone-a-friend.readthedocs.io/en/latest/security.html#what-paf-claims">what paf claims</a>.</p>
       </div>
     </div>
   </section>

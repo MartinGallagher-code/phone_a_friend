@@ -624,6 +624,64 @@ class FipsWarningTest(unittest.TestCase):
         out, _ = self.run_main(["--version"], fips=False)
         self.assertIn("Crypto: OpenSSL", out)
 
+    def run_code(self, argv, fips, env):
+        """Run paf's main and return (exit status, stdout, stderr)."""
+        out, err = io.StringIO(), io.StringIO()
+        code = 0
+        with mock.patch.object(crypto, "fips_enabled", return_value=fips), \
+                mock.patch.dict(os.environ, env), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                cli.main(argv)
+            except SystemExit as exc:
+                code = exc.code
+        return code, out.getvalue(), err.getvalue()
+
+    def test_required_refuses_outside_fips_mode(self):
+        # PAF-023: PAF_FIPS_REQUIRED=1 refuses, before touching the directory.
+        tmp = tempfile.mkdtemp(prefix="paf-test-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        target = os.path.join(tmp, "share")
+        argv = ["-d", target, "-u", "alice", "--passphrase", "pw", "register"]
+        for env in ({"PAF_FIPS_REQUIRED": "1"},
+                    {"PAF_FIPS_REQUIRED": "1", "PAF_FIPS_WARNING": "0"}):
+            code, out, err = self.run_code(argv, False, env)
+            self.assertEqual(code, 3)
+            self.assertEqual(out, "")
+            self.assertIn("PAF_FIPS_REQUIRED=1", err)
+            self.assertIn("paf will not run", err)
+            self.assertFalse(os.path.exists(target))
+        # The TUI (no subcommand) is refused the same way.
+        code, _, err = self.run_code(["-d", target], False,
+                                     {"PAF_FIPS_REQUIRED": "1"})
+        self.assertEqual(code, 3)
+        self.assertIn("paf will not run", err)
+
+    def test_required_runs_in_fips_mode(self):
+        tmp = tempfile.mkdtemp(prefix="paf-test-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        argv = ["-d", tmp, "-u", "alice", "--passphrase", "pw", "register"]
+        code, out, err = self.run_code(argv, True, {"PAF_FIPS_REQUIRED": "1"})
+        self.assertEqual(code, 0)
+        self.assertIn("registered alice", out)
+        self.assertNotIn("FIPS", err)
+
+    def test_required_other_values_only_warn(self):
+        tmp = tempfile.mkdtemp(prefix="paf-test-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        argv = ["-d", tmp, "-u", "alice", "--passphrase", "pw", "register"]
+        os.environ.pop("PAF_FIPS_WARNING", None)
+        code, out, err = self.run_code(argv, False, {"PAF_FIPS_REQUIRED": "0"})
+        self.assertEqual(code, 0)
+        self.assertIn("registered alice", out)
+        self.assertIn("not running as a FIPS-validated module", err)
+
+    def test_version_answers_when_required(self):
+        code, out, _ = self.run_code(["--version"], False,
+                                     {"PAF_FIPS_REQUIRED": "1"})
+        self.assertEqual(code, 0)
+        self.assertIn("FIPS mode off", out)
+
 
 class TuiFipsTest(unittest.TestCase):
     def test_status_line(self):
