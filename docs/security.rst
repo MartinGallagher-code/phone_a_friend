@@ -80,8 +80,15 @@ of a group (PAF-009). Since 2.1 every invite and reply is checked first:
   compares each contact's stored key with the one their ``identity.json``
   publishes, every time it polls. A different key, there or in an invite or
   reply, is not taken: it is recorded, the contact is marked ``!`` and you
-  are told once, "bob's key changed — /verify bob". Messages keep going to
-  the old key, which the holder of the new one cannot read.
+  are told once, "bob's key changed — /verify bob". From 2.6.1, paf sends
+  that contact no direct message until you compare safety numbers and
+  accept the new key ("not sent: bob's key changed ..."), and logs
+  ``send_refused``: the old key may be the one that was stolen, and the
+  holder of the new one could not read it anyway. Before 2.6.1, messages
+  kept going to the old key. Group messages are not held: the group key does
+  not change with a member's identity key, so a member who may be
+  compromised is removed from the group (which gives it a new key) and
+  invited again under the new key.
 
 Anything refused is deleted from your drop box, with a notice that names the
 sender it claimed to be from ("refused a chat invite claiming to be from
@@ -442,6 +449,9 @@ refused file cannot start a line of its own. The events:
      - peer's identity.json started publishing another key
    * - ``key_verified``
      - the user compared safety numbers with peer and accepted
+   * - ``send_refused``
+     - a message to peer was not sent: peer's key changed and the user has
+       not accepted the new one
    * - ``refused``
      - an invite or reply was refused, with the reason
    * - ``signing_key_received``

@@ -11,6 +11,27 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.6.1 — 2026-12-15
+
+Nothing more goes to a contact's old key once their key has changed
+(PAF-039).
+
+### Fixed
+
+- **A direct message to a contact whose key changed is refused** until you
+  compare safety numbers and accept the new key: "not sent: bob's key
+  changed, and paf would still use the old one - compare safety numbers
+  first". Before, `paf send` answered "sent" and encrypted it to the old
+  key, which after a compromise is the attacker's. paf checks the contact's
+  `identity.json` as it sends, so a change it had not noticed yet counts
+  too. The TUI keeps what you typed. Group messages are unaffected. Found
+  while running the administrator's guide's key-compromise procedure on a
+  test directory.
+
+### Added
+
+- Audit event `send_refused` (peer), listed in `docs/security.rst`.
+
 ## 2.6.0 — 2026-12-15
 
 A classification or CUI banner, set by the directory's administrator

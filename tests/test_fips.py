@@ -521,7 +521,7 @@ class MigrationTest(unittest.TestCase):
             json.dump({"name": "bob", "v": 2,
                        "pub": crypto.b64e(crypto.public_key_bytes(mallory)),
                        "legacy_pub": crypto.b64e(bytes(32))}, fh)
-        with self.assertRaisesRegex(StoreError, "has not upgraded"):
+        with self.assertRaisesRegex(StoreError, "not sent: bob's key changed"):
             a.send_message("dm", "bob", "x")
 
     def test_fips_openssl_refuses_the_migration(self):

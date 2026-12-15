@@ -58,6 +58,10 @@ EVENTS = {
     "group_deleted": "the user deleted group",
     "key_changed": "peer's identity.json started publishing another key",
     "key_verified": "the user compared safety numbers with peer and accepted",
+    "send_refused": (
+        "a message to peer was not sent: peer's key changed and the user "
+        "has not accepted the new one"
+    ),
     "refused": "an invite or reply was refused, with the reason",
     "signing_key_received": "peer's signing key came, signed under their identity key",
     "message_refused": (

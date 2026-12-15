@@ -2061,6 +2061,19 @@ class Session:
             return None
 
     def send_message(self, kind: str, target: str, text: str) -> dict:
+        """Encrypt, sign and write a message. A direct message to a contact
+        whose key changed is refused until the user compares safety numbers
+        and accepts the new key (PAF-039): it would go to the old key, which
+        after a compromise is the attacker's."""
+        if kind == "dm" and target in self.config["contacts"]:
+            self.check_contact_keys()
+            if target in self.config["key_changes"]:
+                audit.event("send_refused", self.name, peer=target)
+                raise StoreError(
+                    f"not sent: {target}'s key changed, and paf would still "
+                    f"use the old one - compare safety numbers first "
+                    f"(/verify {target}, or paf verify {target})"
+                )
         directory, key, aad = self._conv(kind, target)
         if kind == "grp" and self.group_deleted_until(target) is not None:
             raise StoreError("that group has been deleted - it is read-only")
