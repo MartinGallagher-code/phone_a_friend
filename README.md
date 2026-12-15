@@ -163,6 +163,10 @@ USERS                 │ 09:01 bob: the noodle place on fifth
   counts are visible, below); and cutting a removed member off from a group
   that still has a member on paf older than 2.4. See
   [What is authenticated](https://phone-a-friend.readthedocs.io/en/latest/security.html#what-is-authenticated).
+* **Running it in an agency?** The
+  [NIST SP 800-53 control mapping](https://phone-a-friend.readthedocs.io/en/latest/sp800-53.html)
+  says, control by control, what paf meets, what the host must, and what is
+  not met yet, for a System Security Plan.
 * **Found a vulnerability?** Report it privately, not in a public issue:
   [SECURITY.md](https://github.com/MartinGallagher-code/phone_a_friend/blob/main/SECURITY.md)
   says how, what is in scope, and which versions get fixes.

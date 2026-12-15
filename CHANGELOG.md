@@ -11,6 +11,19 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.5.1 — 2026-12-15
+
+A NIST SP 800-53 control mapping for agencies (PAF-029).
+
+### Added
+
+- **`docs/sp800-53.rst`, *NIST SP 800-53 control mapping*.** For an
+  agency's System Security Plan: the controls of SP 800-53 Rev. 5 that paf
+  touches, in the AC, AU, CM, IA, SC and SI families, each marked paf,
+  host or not met, with how and where the code or docs show it, and a list
+  of what the agency still has to provide. Linked from `docs/security.rst`,
+  the README and the website.
+
 ## 2.5.0 — 2026-12-15
 
 Every message is signed by its sender (PAF-025).
