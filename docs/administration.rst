@@ -172,9 +172,12 @@ upgrade (:doc:`security`, *Migrating from 0.x*).
 When someone leaves
 -------------------
 
-In this order. Removing someone from a group needs their ``identity.json``,
-so do it before their files are deleted: on 2.6.1, once it is gone, ``paf
-remove`` answers "no such user" and the group keeps its key.
+In this order, so that each step can still reach them. If their files were
+deleted first, removing them from a group still works from 2.6.3, and
+changes its key; ``paf status`` lists them under each group they may still
+hold the key of ("carol's account is gone but may still hold the key"). On
+2.6.2 and earlier, ``paf remove`` then answers "no such user" and the group
+keeps its key.
 
 1. **Each group they are in: any member removes them.** This sends the group
    a new key, so what is written next is out of their reach, even with a
