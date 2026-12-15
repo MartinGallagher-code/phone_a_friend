@@ -36,6 +36,9 @@ jobs:
       - name: Smoke-test the CLI
         run: |
           D="$(mktemp -d)"
+          # PAF-023: outside FIPS mode, PAF_FIPS_REQUIRED=1 refuses with status 3.
+          rc=0; PAF_FIPS_REQUIRED=1 paf -d "$D" -u alice --passphrase pw-a register || rc=$?
+          test "$rc" -eq 3
           paf -d "$D" -u alice --passphrase pw-a register
           paf -d "$D" -u bob   --passphrase pw-b register
           paf -d "$D" -u alice --passphrase pw-a invite bob
@@ -66,6 +69,7 @@ jobs:
       - name: Smoke-test paf in FIPS mode
         env:
           OPENSSL_FORCE_FIPS_MODE: "1"
+          PAF_FIPS_REQUIRED: "1"
         run: |
           D="$(mktemp -d)"
           paf() { python3 -m phone_a_friend "$@"; }

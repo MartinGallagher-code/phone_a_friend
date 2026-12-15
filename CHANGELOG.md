@@ -11,6 +11,28 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.2.0 — 2026-12-15
+
+A mode that refuses to run outside FIPS, and the exact FIPS claim
+(PAF-023).
+
+### Added
+
+- **`PAF_FIPS_REQUIRED=1`**: when OpenSSL is not in FIPS mode, every `paf`
+  command and the TUI print one line saying so and exit with status 3,
+  before reading the shared directory or asking for a passphrase. Without
+  it paf warns and runs, as before. `paf --version` still answers.
+- **Docs:** `docs/security.rst` gains *What paf claims*: paf is not a
+  validated module; every algorithm is FIPS-approved; on RHEL 9 in FIPS
+  mode the cryptography runs in *Red Hat Enterprise Linux 9 - OpenSSL FIPS
+  Provider* and the random bytes come from the kernel's validated module;
+  which CMVP certificate applies depends on the release, and where to
+  check. The installation docs, README and website describe the new
+  setting and link to the claim.
+- **CI:** the fips job's smoke test runs with `PAF_FIPS_REQUIRED=1`, and
+  the other smoke test checks that it refuses, with status 3, where OpenSSL
+  is not in FIPS mode.
+
 ## 2.1.8 — 2026-12-15
 
 A security policy (PAF-032). Nothing paf does changes.

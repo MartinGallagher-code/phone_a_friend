@@ -100,7 +100,9 @@ USERS                 │ 09:01 bob: the noodle place on fifth
   and PBKDF2-HMAC-SHA256, on whatever OpenSSL `cryptography` is bound to.
   Bound to a FIPS-validated OpenSSL in FIPS mode (RHEL 9 or Rocky 9 with
   their own `python3-cryptography`), that is FIPS-validated crypto; anywhere
-  else paf warns at start, and runs.
+  else paf warns at start, and runs, or, with `PAF_FIPS_REQUIRED=1`, refuses
+  to run. paf itself is not a validated module: see
+  [What paf claims](https://phone-a-friend.readthedocs.io/en/latest/security.html#what-paf-claims).
 
 ## Security model
 

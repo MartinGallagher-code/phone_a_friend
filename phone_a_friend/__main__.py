@@ -33,9 +33,26 @@ FIPS_WARNING = (
 )
 
 
+FIPS_REFUSAL = (
+    "error: {status}: PAF_FIPS_REQUIRED=1, and this OpenSSL is not running "
+    "as a FIPS-validated module, so paf will not run"
+)
+
+
+def fips_required() -> bool:
+    """True when the site asks paf to refuse to run outside FIPS mode."""
+    return os.environ.get("PAF_FIPS_REQUIRED") == "1"
+
+
 def fips_warning() -> None:
-    """Warn on stderr when OpenSSL is not in FIPS mode (never refuses)."""
-    if crypto.fips_enabled() or os.environ.get("PAF_FIPS_WARNING") == "0":
+    """Warn on stderr when OpenSSL is not in FIPS mode; with
+    ``PAF_FIPS_REQUIRED=1``, refuse instead (exit status 3)."""
+    if crypto.fips_enabled():
+        return
+    if fips_required():
+        print(FIPS_REFUSAL.format(status=crypto.fips_status()), file=sys.stderr)
+        sys.exit(3)
+    if os.environ.get("PAF_FIPS_WARNING") == "0":
         return
     print(FIPS_WARNING.format(status=crypto.fips_status()), file=sys.stderr)
 

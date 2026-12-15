@@ -284,10 +284,50 @@ a FIPS-validated module* is decided by the host:
   ``secrets``; they need to be unique, not secret.
 
 At start paf checks whether that OpenSSL is in FIPS mode. When it is not,
-it **warns and runs** (the owner's choice): every command prints one line on
-stderr, the TUI shows it on its status line, and ``PAF_FIPS_WARNING=0``
-silences it. ``paf --version`` always ends with the OpenSSL version and its
-FIPS mode.
+it **warns and runs** by default: every command prints one line on stderr,
+the TUI shows it on its status line, and ``PAF_FIPS_WARNING=0`` silences it.
+``paf --version`` always ends with the OpenSSL version and its FIPS mode.
+
+A site that must not run outside FIPS mode sets ``PAF_FIPS_REQUIRED=1`` (for
+everyone, in ``/etc/profile.d/`` or the environment of the service that
+starts paf). Then, when OpenSSL is not in FIPS mode, every ``paf`` command
+and the TUI print one line on stderr saying so and exit with status 3,
+before reading the shared directory or asking for a passphrase.
+``PAF_FIPS_WARNING`` does not silence this. ``paf --version`` still answers,
+so the reason can be seen. An environment variable is not a lock: someone
+who can run paf with a different environment can unset it, so it protects
+users from running paf by mistake on a host that is not in FIPS mode, not
+the site from a user who means to.
+
+What paf claims
+~~~~~~~~~~~~~~~
+
+* **paf is not a validated cryptographic module** and has no CMVP
+  certificate of its own. It does no cryptography itself: it calls the
+  OpenSSL that ``cryptography`` is bound to, and the kernel for random
+  bytes.
+* **Every algorithm paf uses is FIPS-approved** (the table above), wherever
+  it runs.
+* **On RHEL 9 or Rocky 9 in FIPS mode**, with the distribution's
+  ``python3-cryptography``, that cryptography is done inside the host's own
+  validated module, which CMVP lists as *Red Hat Enterprise Linux 9 -
+  OpenSSL FIPS Provider*, and the kernel's random bytes come from the
+  module CMVP lists as *Red Hat Enterprise Linux 9 Kernel Cryptographic
+  API*. Rocky 9 builds the same packages but is not itself the subject of
+  Red Hat's certificates; whether that is acceptable is the site's call.
+* **Which certificate applies** depends on the RHEL 9 minor release and the
+  version of its ``openssl-fips-provider`` package, and certificates move
+  between CMVP's lists over time. In December 2026 Red Hat's own list
+  named certificate #4746 for RHEL 9.0 and #4857 for 9.2 to 9.6, and a
+  newer certificate, #5573, had been issued for the module, with #4857
+  shown as historical. Check the `CMVP search
+  <https://csrc.nist.gov/projects/cryptographic-module-validation-program/validated-modules/search>`_
+  and Red Hat's compliance pages for the release you run; paf does not
+  check that the provider installed is the validated version, only that
+  OpenSSL reports FIPS mode.
+* **Anywhere else** (the PyPI wheels of ``cryptography``, which bring their
+  own OpenSSL, or a host not in FIPS mode) the algorithms are the same but
+  they are not running in a validated module, and paf says so.
 
 CI runs the whole suite on Rocky Linux 9's own ``python3-cryptography`` with
 OpenSSL in FIPS mode (``OPENSSL_FORCE_FIPS_MODE=1``, RHEL's switch for the
