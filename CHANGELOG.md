@@ -11,6 +11,26 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.3.0 — 2026-12-15
+
+An audit log (PAF-028).
+
+### Added
+
+- **The audit log.** Every `paf` command and the TUI write one line for
+  each security event: register, log-in, failed log-in, FIPS refusal,
+  invites sent, accepted and declined (both ways), chats ended, group
+  members removed, groups left, created, renamed and deleted, key changes,
+  verifications, and every refused invite or reply, with its reason. Lines
+  are `key=value`, with the paf user and the Unix uid. They go to syslog,
+  facility `authpriv`, as `paf[PID]` (on RHEL, `/var/log/secure` and the
+  journal); `PAF_AUDIT=file:PATH` appends to a file instead and
+  `PAF_AUDIT=off` turns it off. Passphrases, keys, message text, group
+  names and message traffic are never logged. A log that cannot be opened
+  is said once on stderr, and paf runs on.
+- **Docs:** `docs/security.rst` gains *Audit log*, with every event; README
+  lists it; the API reference documents `phone_a_friend.audit`.
+
 ## 2.2.0 — 2026-12-15
 
 A mode that refuses to run outside FIPS, and the exact FIPS claim

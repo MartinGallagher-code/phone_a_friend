@@ -15,7 +15,7 @@ import os
 import sys
 import time
 
-from . import __copyright__, __version__, crypto
+from . import __copyright__, __version__, audit, crypto
 from .store import SharedDir, Session, StoreError
 
 VERSION_TEXT = f"""\
@@ -44,12 +44,13 @@ def fips_required() -> bool:
     return os.environ.get("PAF_FIPS_REQUIRED") == "1"
 
 
-def fips_warning() -> None:
+def fips_warning(user=None) -> None:
     """Warn on stderr when OpenSSL is not in FIPS mode; with
     ``PAF_FIPS_REQUIRED=1``, refuse instead (exit status 3)."""
     if crypto.fips_enabled():
         return
     if fips_required():
+        audit.event("fips_refused", user, crypto=crypto.fips_status())
         print(FIPS_REFUSAL.format(status=crypto.fips_status()), file=sys.stderr)
         sys.exit(3)
     if os.environ.get("PAF_FIPS_WARNING") == "0":
@@ -434,7 +435,10 @@ def main(argv=None) -> None:
         "presence": cmd_presence,
         "search": cmd_search,
     }
-    fips_warning()
+    problem = audit.problem()
+    if problem:
+        print(f"warning: {problem}", file=sys.stderr)
+    fips_warning(args.user or os.environ.get("PAF_USER"))
     try:
         handlers[args.command](args)
     except StoreError as exc:
