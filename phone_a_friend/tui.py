@@ -77,11 +77,12 @@ import os
 import textwrap
 import time
 import unicodedata
-from typing import Callable, Dict, List, Optional, Sequence, Tuple, Union
+from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple, Union
 
 from . import crypto
 from .store import (
-    GROUP_GRACE_DAYS, TYPING_TTL, Session, StoreError, _ts_of, sender_label,
+    GROUP_GRACE_DAYS, RECHECK_EVERY, TYPING_TTL, Session, StoreError, _ts_of,
+    sender_label,
 )
 
 #: A key as :meth:`App._read_key` gives it: a ``str`` for text, an ``int``
@@ -386,7 +387,9 @@ class App:
         self._clock = time.time
         self.highlight: Optional[str] = None  # a search hit's file name
         self._jump = False  # scroll to it at the next draw
-        self.beacon_cache: Dict[str, Tuple[float, dict]] = {}
+        self.beacon_cache: Dict[str, tuple] = {}
+        self.known_users: Set[str] = set()  # users/ entries found to be users
+        self._users_checked = 0.0
         self.beacons: Dict[str, dict] = {}
         self._last_beacon = 0.0
         self._last_activity = time.time()
@@ -491,7 +494,7 @@ class App:
         """Read everyone's beacons (cheaply), and write ours when due."""
         now = self._clock()
         try:
-            self.beacons = self.s.read_beacons(self.beacon_cache)
+            self.beacons = self.s.read_beacons(self.beacon_cache, now)
         except OSError:
             pass
         typing = (
@@ -552,9 +555,13 @@ class App:
         for gid, g in groups:
             items.append(("grp", gid))
         # registered users we have no connection with yet: select to invite
+        now = self._clock()
+        if not 0 <= now - self._users_checked < RECHECK_EVERY:
+            self.known_users.clear()
+            self._users_checked = now
         strangers = [
             u
-            for u in self.s.shared.list_users()
+            for u in self.s.shared.list_users(self.known_users)
             if u != self.s.name
             and u not in self.s.config["contacts"]
             and not any(

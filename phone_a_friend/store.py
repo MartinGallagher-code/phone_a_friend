@@ -58,7 +58,7 @@ import secrets
 import shutil
 import stat
 import time
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 from . import audit, crypto
 
@@ -82,6 +82,11 @@ PRESENCE_ACTIVE = 60          # seconds: "active"
 PRESENCE_IDLE = 15 * 60       # seconds: "idle"; older than this is "away"
 #: How long a typing indicator lasts without being refreshed.
 TYPING_TTL = 8
+#: Seconds between checks of things that seldom change, which a poll would
+#: otherwise stat once for every user in the directory (PAF-041): each
+#: known user's identity.json, and the beacons of users we share no
+#: conversation with.
+RECHECK_EVERY = 30
 
 #: How long a deleted group stays readable before clients remove it.
 GROUP_GRACE_DAYS = 3
@@ -483,12 +488,21 @@ class SharedDir:
     def user_exists(self, name: str) -> bool:
         return os.path.isfile(self.identity_path(name))
 
-    def list_users(self) -> List[str]:
+    def list_users(self, known: Optional[Set[str]] = None) -> List[str]:
+        """Registered users. With ``known``, a set of names already found
+        to be users, which this updates, only new names are checked, so a
+        call is one listdir and not a stat per user (PAF-041); clear it now
+        and then to notice an account whose identity went but whose
+        directory stayed."""
         try:
             names = os.listdir(self.users_dir())
         except FileNotFoundError:
-            return []
-        return sorted(n for n in names if self.user_exists(n))
+            names = []
+        if known is None:
+            return sorted(n for n in names if self.user_exists(n))
+        known.intersection_update(names)
+        known.update(n for n in names if n not in known and self.user_exists(n))
+        return sorted(known)
 
     def read_identity(self, name: str) -> dict:
         try:
@@ -2519,13 +2533,22 @@ class Session:
         )
         return True
 
-    def read_beacons(self, cache: Dict[str, Tuple[float, dict]]) -> Dict[str, dict]:
+    def read_beacons(
+        self, cache: Dict[str, tuple], now: Optional[float] = None
+    ) -> Dict[str, dict]:
         """Everyone else's beacons, as {user: {"mtime": newest, "convs":
         {conv_key: {"read": t, "typing_at": t}}}}.
 
         One listdir and a stat per file; a file is read only when its mtime
         differs from the one in ``cache`` (which this updates), so a tick in
-        which nothing changed reads nothing."""
+        which nothing changed reads nothing. A beacon that told us nothing
+        last time, from someone not a contact, is one we share no
+        conversation with: it is not looked at again for
+        :data:`RECHECK_EVERY` seconds, or until our conversations change,
+        so a tick costs a stat per contact and fellow group member, not per
+        user in the directory (PAF-041)."""
+        now = time.time() if now is None else now
+        ours = repr(self.conversations())
         directory = self.shared.beacons_dir()
         try:
             names = os.listdir(directory)
@@ -2536,19 +2559,17 @@ class Session:
             parts = fname.rsplit(".", 2)
             if len(parts) != 3 or parts[2] != "json" or parts[0] == self.name:
                 continue
-            path = os.path.join(directory, fname)
-            try:
-                mtime = os.stat(path).st_mtime
-            except OSError:
-                continue
-            seen.add(fname)
-            if fname in cache and cache[fname][0] == mtime:
-                continue
-            cache[fname] = (mtime, self._decode_beacon(parts[0], path))
+            entry = cache.get(fname)
+            unrelated = (entry is not None and not entry[1] and entry[3] == ours
+                         and parts[0] not in self.config["contacts"]
+                         and 0 <= now - entry[2] < RECHECK_EVERY)
+            if unrelated or self._look_at_beacon(
+                    cache, os.path.join(directory, fname), fname, entry, now, ours):
+                seen.add(fname)
         for fname in set(cache) - seen:
             del cache[fname]
         out: Dict[str, dict] = {}
-        for fname, (mtime, convs) in cache.items():
+        for fname, (mtime, convs, _, _) in cache.items():
             user = fname.rsplit(".", 2)[0]
             entry = out.setdefault(user, {"mtime": 0.0, "convs": {}})
             entry["mtime"] = max(entry["mtime"], mtime)
@@ -2558,6 +2579,23 @@ class Session:
                     if field in state:
                         merged[field] = max(merged.get(field, 0.0), state[field])
         return out
+
+    def _look_at_beacon(
+        self, cache: Dict[str, tuple], path: str, fname: str,
+        entry: Optional[tuple], now: float, ours: str
+    ) -> bool:
+        """Stat one beacon, and read it if it changed, into ``cache``; False
+        if it is gone."""
+        try:
+            mtime = os.stat(path).st_mtime
+        except OSError:
+            return False
+        if entry is not None and entry[0] == mtime and entry[3] == ours:
+            cache[fname] = (mtime, entry[1], now, ours)
+        else:
+            user = fname.rsplit(".", 2)[0]
+            cache[fname] = (mtime, self._decode_beacon(user, path), now, ours)
+        return True
 
     def _decode_beacon(self, user: str, path: str) -> dict:
         try:
