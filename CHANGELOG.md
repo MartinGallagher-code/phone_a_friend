@@ -28,6 +28,13 @@ directory (PAF-041).
   before. Measured with `tools/load_test.py`, filesystem calls a poll: 47 to
   34 at 10 users, 231 to 38 at 100, 1,066 to 54 at 500.
 
+### Changed
+
+- "How many users a shared directory holds" (`docs/scale.rst`) gives the
+  new figures and replaces its interim advice of about 100 users per
+  directory with a sizing rule: about 100 to 140 filesystem calls a second
+  for each open client.
+
 ## 2.6.7 — 2026-12-15
 
 How many users a shared directory holds, measured (PAF-036).

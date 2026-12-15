@@ -20,9 +20,13 @@ While the TUI is open it **polls** the directory every 0.4 seconds
 * lists the user's own invite and reply drops;
 * lists the message directory of every conversation the user has, to count
   what is unread, and reads the new messages of the open one;
-* lists ``beacons/`` and stats each beacon in it, reading those that
-  changed, and writes the user's own every 15 seconds while it is in use;
+* lists ``beacons/`` and stats the beacons of contacts and fellow group
+  members, reading those that changed, and writes the user's own every 15
+  seconds while it is in use;
 * lists ``users/``, for the sidebar's list of people to invite.
+
+Every 30 seconds it also stats every user's ``identity.json`` and beacon
+once, to notice accounts that went and people who joined one of its groups.
 
 A command such as ``paf send`` or ``paf read`` does the same work once and
 exits, so the polls of open TUIs are what make the load.
@@ -59,6 +63,8 @@ client cached nothing (``noac``), so they are an upper bound for it.
 Results
 -------
 
+Since 2.6.8 (PAF-041):
+
 .. list-table::
    :header-rows: 1
    :widths: 10 12 12 12 12 14 12 16
@@ -73,47 +79,48 @@ Results
      - Delivery: median, 95th %, max
    * - 10
      - 2.5
-     - 47
-     - 26
+     - 34
+     - 13
      - 19
-     - 1,169
-     - 1.4 ms
-     - 0.18, 0.38, 0.39 s
+     - 854
+     - 1.6 ms
+     - 0.22, 0.37, 0.40 s
    * - 100
      - 2.5
-     - 231
-     - 206
+     - 38
+     - 16
      - 19
-     - 57,839
-     - 1.6 ms
-     - 0.21, 0.38, 0.40 s
+     - 9,448
+     - 1.1 ms
+     - 0.22, 0.39, 0.40 s
    * - 500
-     - 1.6 (host saturated)
-     - 1,066
-     - 1,006
+     - 2.5
+     - 54
+     - 26
      - 19
-     - 874,501
-     - 4.8 ms
-     - 0.31, 0.70, 1.65 s
+     - 66,517
+     - 2.0 ms
+     - 0.21, 0.40, 0.96 s
 
 What the numbers say:
 
 * **Delivery takes one poll.** A message shows up on the recipient's screen
   within 0.4 seconds of being sent, half the time in about 0.2, as long as
-  the recipient's client keeps up with its polls. At 500 users the test
-  host itself ran out of CPU (500 clients on 4 cores), polls slowed to one
-  every 0.6 seconds, and delivery slowed with them. Real users each run
-  their own client, so this is the test host's limit, not a site's.
-* **The listings do not grow; the stats do.** 19 listings a poll is the
-  user's own conversations and drops, the same at 10 users and at 500. The
-  ``stat`` calls grow by two per user in the directory: one for each user's
-  ``identity.json``, to list who can be invited, and one for each beacon,
-  including those of people who are not contacts. So the calls a second
-  across a site grow with the **square** of its users: 5 × N² a second.
-  This is a fault in the client, not a property of the design: PAF-041 is to
-  make a poll's cost depend only on the user's own contacts and groups.
-* **CPU is small.** A poll takes 1.4 to 4.8 ms of CPU: an open client uses
-  0.35 to 0.8 percent of one core.
+  the recipient's client keeps up with its polls; at 500 users the test
+  host, running all 500 clients on 4 cores, still kept every one at 2.5
+  polls a second.
+* **A poll's cost hardly grows with the users in the directory**: 34 calls
+  at 10 users, 54 at 500, most of it the user's own conversations and
+  drops. What does grow is the recheck every 30 seconds, one ``stat`` per
+  user, spread over 75 polls, and so the calls a second across a site,
+  which grow with the number of clients open.
+* **CPU is small.** A poll takes 1 to 2 ms of CPU: an open client uses
+  under half a percent of one core.
+
+Before 2.6.8 each poll stat'ed every user's ``identity.json`` and every
+beacon, contacts or not: 231 calls a poll at 100 users and 1,066 at 500, so
+a site's load grew with the square of its users. A site with clients older
+than 2.6.8 still sees that from them.
 
 What it means on NFS
 --------------------
@@ -144,15 +151,16 @@ different hosts exclude each other. Do not mount with ``nolock`` or
 client host, and two devices on different hosts can save at once. A save
 still merges what is on disk, but one device's change can then be lost.
 
-Until PAF-041 is done
----------------------
+Sizing a site
+-------------
 
-* Up to about **100 users in one shared directory** the client's own work
-  is small: under 0.4 % of a core and about 230 filesystem calls a poll.
-* Above that, measure on the site's own NFS before relying on it, with the
-  options it will use, and consider one shared directory for each team
-  rather than one for the site: users in different directories cannot chat,
-  but each directory's load grows with the square of its own users only.
+Each open client makes about 2.5 polls a second of 35 to 55 calls each,
+about 100 to 140 filesystem calls a second, whatever the size of the site.
+Multiply by the clients a site expects open at once for what its file
+server sees with no attribute caching: about 70,000 calls a second for 500
+open clients. With the default NFS attribute cache most of the ``stat``
+calls are answered by each client, so the server should see fewer; measure
+on the site's own NFS before relying on it.
 
 Measuring on your NFS
 ---------------------
