@@ -70,7 +70,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSETS = os.path.join(REPO, "docs", "assets")
 README = os.path.join(REPO, "README.md")
 PAGE = os.path.join(REPO, "docs", "index.html")
-PASSPHRASE = "correct horse"
+PASSPHRASE = "correct horse amber lagoon"
 #: The morning the clients think it is, in UTC.
 BASE = calendar.timegm((2026, 12, 7, 0, 0, 0))
 OFFSET_ENV = "PAF_SHOTS_OFFSET_NS"

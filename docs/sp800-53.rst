@@ -220,13 +220,19 @@ Identification and authentication (IA)
        a card, a passphrase only. Tried with SoftHSM, not yet with a
        real card.
    * - IA-5 Authenticator management
-     - paf; not met in part
+     - paf
      - The passphrase is turned into the key that encrypts ``config.enc``
        with PBKDF2-HMAC-SHA256, 600,000 iterations and a 128-bit random
        salt (SP 800-132, :func:`phone_a_friend.crypto.derive_passphrase_key`).
-       paf refuses an empty passphrase but sets no length or complexity
-       rule, and has no command to change a passphrase: not met. A
-       passphrase given with ``--passphrase`` shows in the process list;
+       From 2.13.0 a new passphrase must have at least 15 characters
+       (``PAF_PASSPHRASE_MIN`` raises it), and paf refuses one that is
+       repetitive, sequential, built from the user's name, or on its own
+       list of common ones or a site's list of leaked ones
+       (``PAF_PASSPHRASE_BLOCKLIST``), as SP 800-63B asks; it sets no
+       composition rules. ``paf passphrase`` changes it, and the audit
+       log records that (:doc:`security`, *Passphrases*). The rules are
+       kept by the client, so a user running a changed paf can bypass
+       them. A passphrase given with ``--passphrase`` shows in the process list;
        ``$PAF_PASSPHRASE`` does not, but stays in the environment. Both are
        for testing; a site should not allow them in use.
    * - IA-5(2) Public key-based authentication
@@ -358,6 +364,5 @@ every user; syslog's protection, retention and review; a log-in banner, and a
 screen or session lock; and a rule against ``--passphrase`` and
 ``$PAF_PASSPHRASE``, or a smart card on every account (``paf card add``,
 from 2.9.0). Not met today, with the ticket for each: checking a card
-key's certificate against agency PKI (PAF-022), passphrase rules and change (IA-5), lockout
-(AC-7), an SBOM and
+key's certificate against agency PKI (PAF-022), lockout (AC-7), an SBOM and
 signed releases (PAF-031), and records retention (PAF-021).

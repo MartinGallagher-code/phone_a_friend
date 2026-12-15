@@ -41,7 +41,9 @@ USERS                 │ 09:01 bob: the noodle place on fifth
 ## Features
 
 * **Register** with a username + passphrase; a P-256 identity keypair is
-  generated for you.
+  generated for you. A passphrase needs at least 15 characters, and paf
+  refuses predictable or common ones (NIST SP 800-63B); `paf passphrase`
+  changes it.
 * **Invite people to chat** — key exchange is push-based: the invite pushes
   your public key to them; accepting pushes their public key back to you.
   Without an accepted exchange, messages cannot be sent or decrypted. Every
@@ -397,6 +399,7 @@ testing and automation (`--passphrase` / `$PAF_PASSPHRASE` avoid the prompt):
 
 ```bash
 paf -d /srv/paf -u alice register
+paf -d /srv/paf -u alice passphrase          # change it: the old one, then the new
 paf -d /srv/paf -u alice invite bob            # chat invite
 paf -d /srv/paf -u bob   invites               # list incoming
 paf -d /srv/paf -u bob   accept --from alice

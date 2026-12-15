@@ -152,7 +152,7 @@ class CryptoTest(unittest.TestCase):
 class StoreTest(Case):
     def setUp(self):
         super().setUp()
-        self.alice = Session.register(self.shared, "alice", "pw")
+        self.alice = Session.register(self.shared, "alice", "tangerine kettle orbit")
         self.soft = SoftCard()
 
     def test_rsa_card_with_recovery(self):
@@ -178,7 +178,7 @@ class StoreTest(Case):
         r = Session.login(self.shared, "alice", "recover me")
         self.assertEqual(r.config["contacts"]["x"], "y")
         with self.assertRaisesRegex(StoreError, "wrong passphrase"):
-            Session.login(self.shared, "alice", "pw")  # the old one is gone
+            Session.login(self.shared, "alice", "tangerine kettle orbit")  # the old one is gone
         log = self.audit_lines()
         self.assertIn("event=card_added", log)
         self.assertIn("recovery=yes", log)
@@ -229,7 +229,7 @@ class StoreTest(Case):
             Session.login(self.shared, "alice", None, card=self.soft)
         self.alice.use_card(self.soft, self.soft.add("p256"), None)
         with self.assertRaisesRegex(StoreError, "no recovery passphrase"):
-            Session.login(self.shared, "alice", "pw")
+            Session.login(self.shared, "alice", "tangerine kettle orbit")
         with self.assertRaisesRegex(StoreError, "not in a reader"):
             Session.login(self.shared, "alice", None, card=SoftCard())
         self.soft.wrong = True
@@ -249,7 +249,7 @@ class StoreTest(Case):
             Session.card_lock(self.shared, "alice")
 
     def test_a_save_does_not_undo_another_devices_rekey(self):
-        laptop = Session.login(self.shared, "alice", "pw")
+        laptop = Session.login(self.shared, "alice", "tangerine kettle orbit")
         self.alice.use_card(self.soft, self.soft.add("p256"), None)
         laptop.config["contacts"]["x"] = "y"
         with self.assertRaisesRegex(StoreError, "log in again"):
@@ -257,7 +257,7 @@ class StoreTest(Case):
         self.assertEqual(self.wrapper()["v"], store.CARD_FORMAT)
 
     def test_a_rekey_merges_first(self):
-        laptop = Session.login(self.shared, "alice", "pw")
+        laptop = Session.login(self.shared, "alice", "tangerine kettle orbit")
         laptop.config["contacts"]["bob"] = "k"
         laptop.save_config()
         self.alice.use_card(self.soft, self.soft.add("p256"), None)
@@ -276,7 +276,7 @@ class CliTest(Case):
         patch = mock.patch.object(cli, "Card", lambda pin: self.soft)
         patch.start()
         self.addCleanup(patch.stop)
-        self.run_cli("--passphrase", "pw", "register")
+        self.run_cli("--passphrase", "tangerine kettle orbit", "register")
 
     def run_cli(self, *argv, expect_exit=None, answers=()):
         out, err = io.StringIO(), io.StringIO()
@@ -295,10 +295,10 @@ class CliTest(Case):
     def test_add_status_use_remove(self):
         out, _ = self.run_cli("card", "status")
         self.assertIn("alice: unlocked by a passphrase", out)
-        _, err = self.run_cli("--passphrase", "pw", "card", "add", expect_exit=1)
+        _, err = self.run_cli("--passphrase", "tangerine kettle orbit", "card", "add", expect_exit=1)
         self.assertIn("choose --with-recovery", err)
-        out, _ = self.run_cli("--passphrase", "pw", "card", "add",
-                              "--with-recovery", answers=["rec", "rec"])
+        out, _ = self.run_cli("--passphrase", "tangerine kettle orbit", "card", "add",
+                              "--with-recovery", answers=["rhubarb cellar puzzle", "rhubarb cellar puzzle"])
         self.assertIn("now locked by the smart card CAC, key 03 (KEY MAN key), "
                       "with a recovery passphrase", out)
         self.assertTrue(self.soft.closed)
@@ -308,14 +308,14 @@ class CliTest(Case):
         self.assertIn("recovery passphrase: yes", out)
         out, _ = self.run_cli("status")  # by the card
         self.assertIn("user: alice", out)
-        out, _ = self.run_cli("--recovery", "status", answers=["rec"])
+        out, _ = self.run_cli("--recovery", "status", answers=["rhubarb cellar puzzle"])
         self.assertIn("user: alice", out)
-        out, _ = self.run_cli("card", "remove", answers=["new", "new"])
+        out, _ = self.run_cli("card", "remove", answers=["nectar compass willow", "nectar compass willow"])
         self.assertIn("unlocked by a passphrase again", out)
-        self.run_cli("--passphrase", "new", "status")
+        self.run_cli("--passphrase", "nectar compass willow", "status")
 
     def test_add_without_recovery(self):
-        out, _ = self.run_cli("--passphrase", "pw", "card", "add",
+        out, _ = self.run_cli("--passphrase", "tangerine kettle orbit", "card", "add",
                               "--without-recovery")
         self.assertNotIn("recovery", out)
         out, _ = self.run_cli("card", "status")
@@ -323,7 +323,7 @@ class CliTest(Case):
 
     def test_card_errors_are_errors(self):
         self.soft.chosen = SoftCard().add("p256")  # not on this card
-        _, err = self.run_cli("--passphrase", "pw", "card", "add",
+        _, err = self.run_cli("--passphrase", "tangerine kettle orbit", "card", "add",
                               "--without-recovery", expect_exit=1)
         self.assertIn("error: the card that locks this account is not in a reader", err)
 
@@ -516,7 +516,7 @@ class SoftHsmTest(unittest.TestCase):
         shared = SharedDir(tmp)
         with mock.patch.object(crypto, "PBKDF2_ITERATIONS", 1000), \
                 mock.patch.dict(os.environ, {"PAF_AUDIT": "off"}):
-            alice = Session.register(shared, "alice", "pw")
+            alice = Session.register(shared, "alice", "tangerine kettle orbit")
             alice.use_card(self.card, self.card.choose(), None)
             self.assertEqual(Session.card_lock(shared, "alice")["alg"], "rsa-oaep-sha1")
             again = card.Card(self.pin, SOFTHSM)

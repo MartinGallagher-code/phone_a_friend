@@ -89,6 +89,15 @@ Site settings
    * - ``PAF_AUDIT``
      - Where the audit log goes: syslog's ``authpriv`` by default,
        ``file:PATH``, or ``off`` (:doc:`security`, *Audit log*).
+   * - ``PAF_PASSPHRASE_MIN``
+     - The least length of a new passphrase: 15 if not set (SP 800-63B),
+       up to 128. It can be raised, never lowered.
+   * - ``PAF_PASSPHRASE_BLOCKLIST``
+     - A file of passphrases to refuse, one to a line, such as a list of
+       leaked passwords, on top of paf's own short list of common ones.
+       paf compares them ignoring case, spaces and punctuation, reading the
+       file each time a passphrase is set. If it cannot be read, no new
+       passphrase is accepted (:doc:`security`, *Passphrases*).
    * - ``banner.json``
      - A classification or CUI marking on every screen and around every
        command's output (:doc:`installation`, *A classification or CUI
@@ -223,11 +232,13 @@ cannot take that back.
 When a key is compromised
 -------------------------
 
-If someone's ``config.enc`` and passphrase may both be in other hands (or
-their Unix account was taken over), treat their key as compromised. paf
-has no way to change a passphrase or a key in place: the user starts again
-with a new account under the same name, and each contact moves to the new
-key after comparing safety numbers.
+If only someone's passphrase may be known to others, ``paf passphrase``
+changes it (from 2.13.0). If their ``config.enc`` may have been copied as
+well (or their Unix account was taken over), that is not enough: the copy
+still opens with the old passphrase. Treat their key as compromised. paf
+has no way to change a key in place: the user starts again with a new
+account under the same name, and each contact moves to the new key after
+comparing safety numbers.
 
 1. **Secure the Unix account first** (new password, sessions ended, SSH keys
    checked), or the new key goes the same way.

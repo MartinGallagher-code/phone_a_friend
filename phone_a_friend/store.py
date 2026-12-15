@@ -975,7 +975,8 @@ class Session:
                 # or removed): writing ours would undo that
                 raise StoreError(
                     "config.enc was locked with another key since you logged "
-                    "in (a smart card added or removed): log in again")
+                    "in (the passphrase changed, or a smart card added or "
+                    "removed): log in again")
             theirs = json.loads(crypto.sym_decrypt(
                 self._cfg_key, crypto.b64d(wrapper["blob"]), b"paf-config"))
         except (OSError, ValueError, KeyError, TypeError, AttributeError,
@@ -1190,6 +1191,27 @@ class Session:
 
         self.save_config(rekey)
         audit.event("card_removed", self.name)
+
+    def change_passphrase(self, passphrase: str) -> None:
+        """Lock config.enc with a new ``passphrase`` (PAF-043). Another
+        device still logged in with the old one must log in again before it
+        can save."""
+        if self._card is not None:
+            raise StoreError("a smart card locks this account, not a "
+                             "passphrase: paf card remove goes back to one")
+        if not passphrase:
+            raise StoreError("passphrase must not be empty")
+        salt = crypto.random_bytes(crypto.SALT_LEN)
+        iterations = crypto.PBKDF2_ITERATIONS
+        key = crypto.derive_passphrase_key(passphrase, salt, iterations)
+
+        def rekey():
+            self._cfg_key = key
+            self._salt = salt
+            self._iterations = iterations
+
+        self.save_config(rekey)
+        audit.event("passphrase_changed", self.name)
 
     # ------------------------------------------- forward secrecy (PAF-026)
     @property
