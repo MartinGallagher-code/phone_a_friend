@@ -412,6 +412,24 @@ paf -d /srv/paf -u alice search pizza friday    # messages with both words
 paf -d /srv/paf -u bob   status                # contacts, groups, unread
 ```
 
+### Smart cards
+
+From 2.9.0 a PIV card or CAC can lock your account in place of the
+passphrase: opening it then takes the card and its PIN. It needs OpenSC
+and the `card` extra (`pip install 'phoneafriend[card]'`, for PyKCS11):
+
+```bash
+paf -d /srv/paf -u alice card keys                    # the card's keys
+paf -d /srv/paf -u alice card add --with-recovery     # or --without-recovery
+paf -d /srv/paf -u alice card status
+paf -d /srv/paf -u alice --recovery status            # the recovery passphrase, not the card
+paf -d /srv/paf -u alice card remove                  # back to a passphrase
+```
+
+Upgrade every device you log in from to 2.9.0 first. The
+[smart card page](https://phone-a-friend.readthedocs.io/en/latest/smartcard.html)
+has the details: what it protects, recovery, and what is not yet tested.
+
 ## Test
 
 ```bash

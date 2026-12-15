@@ -208,9 +208,13 @@ Identification and authentication (IA)
        keys. On a multi-user system, what is sent in a paf name must come
        from the Unix account that registered it (AC-2).
    * - IA-2(1), IA-2(2) Multi-factor authentication
-     - not met
-     - A passphrase only. Sign-in with a CAC or PIV card is proposed in
-       :doc:`smartcard` (PAF-022), not built.
+     - paf; met in part
+     - From 2.9.0, ``paf card add`` locks an account with a PIV card or
+       CAC: opening it then takes the card and its PIN, something you
+       have and something you know (:doc:`smartcard`, PAF-022). The
+       optional recovery passphrase is one factor, and a site that needs
+       two every time chooses ``--without-recovery``. Without a card, a
+       passphrase only. Tried with SoftHSM, not yet with a real card.
    * - IA-5 Authenticator management
      - paf; not met in part
      - The passphrase is turned into the key that encrypts ``config.enc``
@@ -344,7 +348,8 @@ can use the directory; a host in FIPS mode with the distribution's own
 every user; syslog's protection, retention and review; a log-in banner, and a
 ``banner.json`` with the directory's marking where it holds CUI; a
 screen or session lock; and a rule against ``--passphrase`` and
-``$PAF_PASSPHRASE``. Not met today, with the ticket for each: multi-factor
-log-in and PKI (PAF-022), passphrase rules and change (IA-5), lockout
+``$PAF_PASSPHRASE``, or a smart card on every account (``paf card add``,
+from 2.9.0). Not met today, with the ticket for each: binding identity
+keys to agency PKI (PAF-022, tier 2), passphrase rules and change (IA-5), lockout
 (AC-7), forward secrecy (PAF-026), an SBOM and
 signed releases (PAF-031), and records retention (PAF-021).

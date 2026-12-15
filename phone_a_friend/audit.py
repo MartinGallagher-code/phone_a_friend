@@ -36,8 +36,13 @@ from typing import Optional, Tuple
 #: Every event paf logs, and when.
 EVENTS = {
     "register": "a user registered",
-    "login": "a user logged in (every paf command and the TUI log in)",
-    "login_failed": "a log-in failed: wrong passphrase, or no such user",
+    "login": "a user logged in (every paf command and the TUI log in); "
+    "method=card or method=recovery when a smart card locks the account",
+    "login_failed": "a log-in failed: wrong passphrase or PIN, no such user, "
+    "or the card refused",
+    "card_added": "the user locked their account with a smart card key, "
+    "with or without a recovery passphrase",
+    "card_removed": "the user went back to a passphrase from a smart card",
     "fips_refused": "PAF_FIPS_REQUIRED=1 and OpenSSL was not in FIPS mode",
     "invite_sent": "the user invited peer to a chat, or to group",
     "invite_accepted": "the user accepted peer's invite",

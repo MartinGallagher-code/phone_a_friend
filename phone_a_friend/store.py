@@ -61,6 +61,7 @@ import time
 from typing import Dict, List, Optional, Set, Tuple
 
 from . import audit, crypto
+from . import card as card_mod
 
 # \Z, not $: "$" also matches before a trailing newline, so "bob\n" passed
 SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}\Z")
@@ -122,6 +123,10 @@ STRICT = GROUP_SIGNED | {"sign_key"}
 #: What this client can do, published in identity.json for others to see:
 #: "group-rekey" takes a new group key (PAF-024); "signed-messages" signs
 #: its messages and takes a signing key notice (PAF-025).
+#: The ``v`` of a config.enc a smart card locks (PAF-022). Its key is random
+#: and wrapped to the card; a phone_a_friend older than 2.9 says to upgrade.
+CARD_FORMAT = 3
+
 FEATURES = ["group-rekey", "signed-messages"]
 #: Every kind of reply.
 REPLIES = SIGNED | {"contact_accept"}
@@ -531,6 +536,8 @@ class Session:
         self._cfg_key = key  # passphrase-derived key protecting config.enc
         self._salt = b""
         self._iterations = 0
+        self._card: Optional[dict] = None      # the card that locks it (PAF-022)
+        self._recovery: Optional[dict] = None  # its recovery passphrase's wrap
         self.config = config
         Session._config_defaults(config)
         self.priv = crypto.private_key_from_bytes(crypto.b64d(config["priv"]))
@@ -635,11 +642,7 @@ class Session:
         )
 
     @staticmethod
-    def login(shared: SharedDir, name: str, passphrase: str) -> "Session":
-        shared.ensure_root()
-        if not shared.user_exists(name):
-            audit.event("login_failed", name, reason="no such user")
-            raise StoreError(f"no such user: {name}")
+    def _read_wrapper(shared: SharedDir, name: str) -> dict:
         try:
             with open(shared.config_path(name), "rb") as fh:
                 wrapper = json.loads(fh.read())
@@ -647,9 +650,73 @@ class Session:
                 raise ValueError("not a config wrapper")
         except (OSError, ValueError) as exc:
             raise StoreError("could not read config file") from exc
-        version = wrapper.get("v")
+        return wrapper
+
+    @staticmethod
+    def card_lock(shared: SharedDir, name: str) -> Optional[dict]:
+        """What locks ``name``'s config.enc, read without opening it:
+        ``None`` for a passphrase, else the card's key (``token``, ``id``,
+        ``label``, ``alg``) and whether a recovery passphrase opens it too
+        (``recovery``)."""
+        wrapper = Session._read_wrapper(shared, name)
+        if wrapper.get("v") != CARD_FORMAT:
+            return None
         try:
-            if version == crypto.FORMAT:
+            lock = {k: wrapper["card"].get(k) for k in ("token", "id", "label", "alg")}
+        except (KeyError, AttributeError) as exc:
+            raise StoreError("could not read config file") from exc
+        lock["recovery"] = "recovery" in wrapper
+        return lock
+
+    @staticmethod
+    def login(shared: SharedDir, name: str, passphrase: Optional[str],
+              card=None) -> "Session":
+        """Open ``name``'s account with their passphrase, or, for one a
+        smart card locks, with ``card`` (a :class:`card.Card`) or the
+        recovery passphrase."""
+        shared.ensure_root()
+        if not shared.user_exists(name):
+            audit.event("login_failed", name, reason="no such user")
+            raise StoreError(f"no such user: {name}")
+        wrapper = Session._read_wrapper(shared, name)
+        version = wrapper.get("v")
+        method = None
+        lock = recovery = None
+        try:
+            if version == CARD_FORMAT:
+                salt = crypto.b64d(wrapper["salt"])
+                lock = wrapper["card"]
+                recovery = wrapper.get("recovery")
+                iterations = 0
+                if card is not None:
+                    method = "card"
+                    try:
+                        key = card.unwrap(lock)
+                    except card_mod.CardError as exc:
+                        audit.event("login_failed", name, reason=str(exc))
+                        raise StoreError(str(exc)) from exc
+                elif recovery is None:
+                    raise StoreError(
+                        f"a smart card locks {name}'s account, and it has no "
+                        "recovery passphrase: log in with the card")
+                else:
+                    method = "recovery"
+                    key = crypto.sym_decrypt(
+                        crypto.derive_passphrase_key(
+                            passphrase, crypto.b64d(recovery["salt"]),
+                            int(recovery["kdf"]["iterations"])),
+                        crypto.b64d(recovery["wrapped"]), b"paf-config-key")
+                config = json.loads(
+                    crypto.sym_decrypt(
+                        key, crypto.b64d(wrapper["blob"]), b"paf-config"
+                    )
+                )
+                migrated = False
+            elif card is not None:
+                raise StoreError(
+                    f"{name}'s account is unlocked by a passphrase, not a "
+                    "smart card (paf card add locks it with one)")
+            elif version == crypto.FORMAT:
                 salt = crypto.b64d(wrapper["salt"])
                 iterations = int(wrapper["kdf"]["iterations"])
                 key = crypto.derive_passphrase_key(passphrase, salt, iterations)
@@ -674,11 +741,16 @@ class Session:
         except (KeyError, TypeError, ValueError) as exc:
             raise StoreError("could not read config file") from exc
         except crypto.DecryptError as exc:
+            if method == "card":
+                audit.event("login_failed", name, reason="the card's key is not this account's")
+                raise StoreError("the card's key did not open config.enc") from exc
             audit.event("login_failed", name, reason="wrong passphrase")
             raise StoreError("wrong passphrase") from exc
         session = Session(shared, name, key, config)
         session._salt = salt
         session._iterations = iterations
+        session._card = lock
+        session._recovery = recovery
         shared.harden()
         if migrated or session._new_sign_key:
             session.save_config()
@@ -700,7 +772,10 @@ class Session:
             session.announce_signing_key()
         if migrated:
             session.migrate()
-        audit.event("login", name)
+        if method is None:
+            audit.event("login", name)
+        else:
+            audit.event("login", name, method=method)
         return session
 
     @staticmethod
@@ -755,15 +830,19 @@ class Session:
             )
         return self._legacy
 
-    def save_config(self) -> None:
+    def save_config(self, rekey=None) -> None:
         """Write the config, merged first with what another device of this
         user saved since this one last read or wrote it (PAF-027), under a
-        lock so that two saves at once do not lose either."""
+        lock so that two saves at once do not lose either. ``rekey``, if
+        given, is called between the merge and the write, to change the key
+        it is written with."""
         path = self.shared.config_path(self.name)
         with self._config_lock():
             theirs = self._config_on_disk(path)
             if theirs is not None:
                 _assign(self.config, _merge_config(self._cfg_base, self.config, theirs))
+            if rekey is not None:
+                rekey()
             self._write_config(path)
             self._cfg_base = copy.deepcopy(self.config)
 
@@ -801,8 +880,14 @@ class Session:
         try:
             with open(path, "rb") as fh:
                 wrapper = json.loads(fh.read())
-            if wrapper.get("v") != crypto.FORMAT or crypto.b64d(wrapper["salt"]) != self._salt:
+            if wrapper.get("v") not in (crypto.FORMAT, CARD_FORMAT):
                 return None
+            if crypto.b64d(wrapper["salt"]) != self._salt:
+                # another log-in locked it with another key (a card added
+                # or removed): writing ours would undo that
+                raise StoreError(
+                    "config.enc was locked with another key since you logged "
+                    "in (a smart card added or removed): log in again")
             theirs = json.loads(crypto.sym_decrypt(
                 self._cfg_key, crypto.b64d(wrapper["blob"]), b"paf-config"))
         except (OSError, ValueError, KeyError, TypeError, AttributeError,
@@ -819,16 +904,101 @@ class Session:
             json.dumps(self.config).encode(),
             b"paf-config",
         )
-        wrapper = {
-            "v": crypto.FORMAT,
-            "salt": crypto.b64e(self._salt),
-            "kdf": {"alg": crypto.KDF_NAME, "iterations": self._iterations},
-            "aead": crypto.AEAD_NAME,
-            "blob": crypto.b64e(blob),
-        }
+        if self._card is None:
+            wrapper = {
+                "v": crypto.FORMAT,
+                "salt": crypto.b64e(self._salt),
+                "kdf": {"alg": crypto.KDF_NAME, "iterations": self._iterations},
+                "aead": crypto.AEAD_NAME,
+                "blob": crypto.b64e(blob),
+            }
+        else:
+            # the salt is only the data key's name here: what a save
+            # compares, to see the key has not changed under it
+            wrapper = {
+                "v": CARD_FORMAT,
+                "salt": crypto.b64e(self._salt),
+                "aead": crypto.AEAD_NAME,
+                "card": self._card,
+                "blob": crypto.b64e(blob),
+            }
+            if self._recovery is not None:
+                wrapper["recovery"] = self._recovery
         _atomic_write(path, json.dumps(wrapper).encode(), PRIVATE_FILE_MODE)
         st = os.stat(path)
         self._cfg_seen = (st.st_mtime_ns, st.st_size, st.st_ino)
+
+    # ------------------------------------------------ smart cards (PAF-022)
+    def use_card(self, card, key, recovery: Optional[str]) -> None:
+        """Lock config.enc with ``key``, a :class:`card.CardKey` on
+        ``card``, instead of the passphrase, and with ``recovery`` as well,
+        if given. The card is asked to unwrap once, with its PIN, before the
+        file changes."""
+        data_key = crypto.new_symmetric_key()
+        lock = self._card_lock(card, key, data_key)
+        rec = None
+        if recovery is not None:
+            if not recovery:
+                raise StoreError("the recovery passphrase must not be empty")
+            salt = crypto.random_bytes(crypto.SALT_LEN)
+            iterations = crypto.PBKDF2_ITERATIONS
+            rec = {
+                "salt": crypto.b64e(salt),
+                "kdf": {"alg": crypto.KDF_NAME, "iterations": iterations},
+                "wrapped": crypto.b64e(crypto.sym_encrypt(
+                    crypto.derive_passphrase_key(recovery, salt, iterations),
+                    data_key, b"paf-config-key")),
+            }
+
+        def rekey():
+            self._cfg_key = data_key
+            self._salt = crypto.random_bytes(crypto.SALT_LEN)
+            self._card = lock
+            self._recovery = rec
+
+        self.save_config(rekey)
+        audit.event("card_added", self.name, key=f"{key.token}/{key.key_id.hex()}",
+                    recovery="yes" if rec else "no")
+
+    @staticmethod
+    def _card_lock(card, key, data_key: bytes) -> dict:
+        """``data_key`` wrapped to ``key``, once the card has unwrapped it:
+        RSA-OAEP with SHA-256, or with SHA-1 if the card does only that."""
+        if key.kind == "rsa":
+            try:
+                return Session._try_lock(card, key, data_key, "sha256")
+            except card_mod.MechanismRefused:
+                return Session._try_lock(card, key, data_key, "sha1")
+        return Session._try_lock(card, key, data_key, "sha256")
+
+    @staticmethod
+    def _try_lock(card, key, data_key: bytes, oaep: str) -> dict:
+        lock = crypto.card_wrap(key.spki, data_key, oaep)
+        lock.update(pub=crypto.b64e(key.spki), id=key.key_id.hex(),
+                    label=key.label, token=key.token)
+        if card.unwrap(lock) != data_key:
+            raise card_mod.CardError("the card gave back another key")
+        return lock
+
+    def use_passphrase(self, passphrase: str) -> None:
+        """Lock config.enc with ``passphrase`` again, instead of a card."""
+        if self._card is None:
+            raise StoreError("no smart card locks this account")
+        if not passphrase:
+            raise StoreError("passphrase must not be empty")
+        salt = crypto.random_bytes(crypto.SALT_LEN)
+        iterations = crypto.PBKDF2_ITERATIONS
+        key = crypto.derive_passphrase_key(passphrase, salt, iterations)
+
+        def rekey():
+            self._cfg_key = key
+            self._salt = salt
+            self._iterations = iterations
+            self._card = None
+            self._recovery = None
+
+        self.save_config(rekey)
+        audit.event("card_removed", self.name)
 
     # --------------------------------------------------------- peer keys
     def _identity_pub(self, name: str) -> bytes:
