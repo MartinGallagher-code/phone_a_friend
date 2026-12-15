@@ -481,6 +481,7 @@ publishes, so these checks hold from 2.1.2 on.
 <shared>/
   users/<name>/identity.json     public identity (name + public key)
   users/<name>/config.enc        that user's client config, encrypted
+  users/<name>/config.lock       held while a save merges config.enc
   invites/<name>/<id>.json       sealed invites pushed TO <name>
   replies/<name>/<id>.json       sealed invite replies pushed TO <name>
   dm/<hidden>/<ts>-<rand>.json   direct messages, pair-key encrypted
