@@ -2559,22 +2559,13 @@ class Session:
             parts = fname.rsplit(".", 2)
             if len(parts) != 3 or parts[2] != "json" or parts[0] == self.name:
                 continue
-            seen.add(fname)
             entry = cache.get(fname)
-            if (entry is not None and not entry[1] and entry[3] == ours
-                    and parts[0] not in self.config["contacts"]
-                    and 0 <= now - entry[2] < RECHECK_EVERY):
-                continue
-            path = os.path.join(directory, fname)
-            try:
-                mtime = os.stat(path).st_mtime
-            except OSError:
-                seen.discard(fname)
-                continue
-            if entry is not None and entry[0] == mtime and entry[3] == ours:
-                cache[fname] = (mtime, entry[1], now, ours)
-                continue
-            cache[fname] = (mtime, self._decode_beacon(parts[0], path), now, ours)
+            unrelated = (entry is not None and not entry[1] and entry[3] == ours
+                         and parts[0] not in self.config["contacts"]
+                         and 0 <= now - entry[2] < RECHECK_EVERY)
+            if unrelated or self._look_at_beacon(
+                    cache, os.path.join(directory, fname), fname, entry, now, ours):
+                seen.add(fname)
         for fname in set(cache) - seen:
             del cache[fname]
         out: Dict[str, dict] = {}
@@ -2588,6 +2579,23 @@ class Session:
                     if field in state:
                         merged[field] = max(merged.get(field, 0.0), state[field])
         return out
+
+    def _look_at_beacon(
+        self, cache: Dict[str, tuple], path: str, fname: str,
+        entry: Optional[tuple], now: float, ours: str
+    ) -> bool:
+        """Stat one beacon, and read it if it changed, into ``cache``; False
+        if it is gone."""
+        try:
+            mtime = os.stat(path).st_mtime
+        except OSError:
+            return False
+        if entry is not None and entry[0] == mtime and entry[3] == ours:
+            cache[fname] = (mtime, entry[1], now, ours)
+        else:
+            user = fname.rsplit(".", 2)[0]
+            cache[fname] = (mtime, self._decode_beacon(user, path), now, ours)
+        return True
 
     def _decode_beacon(self, user: str, path: str) -> dict:
         try:
