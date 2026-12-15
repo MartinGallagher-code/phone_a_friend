@@ -508,7 +508,7 @@ class WorkflowTest(unittest.TestCase):
 
     def test_ci_can_be_called_and_has_every_check(self):
         self.assertIn("workflow_call", self.ci["on"])
-        self.assertTrue({"test", "fips", "pyz", "pyz-rocky", "version", "reuse", "build"}
+        self.assertTrue({"test", "fips", "pyz", "pyz-rocky", "stig", "version", "reuse", "build"}
                         <= set(self.ci["jobs"]))
         build = " ".join(self.runs(self.ci["jobs"]["build"]))
         self.assertIn("tools/check_release.py sdist", build)

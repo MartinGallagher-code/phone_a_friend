@@ -29,7 +29,9 @@ Before you start
   someone to it, and removing them, is how you give and take away access.
 * **A FIPS host, if the site needs one**: RHEL 9 or Rocky 9 in FIPS mode,
   and paf on the distribution's ``python3-cryptography`` (:doc:`installation`,
-  *On a FIPS host*).
+  *On a FIPS host*). On a host hardened to the DISA STIG, read :doc:`stig`
+  too: it needs one exception for the shared directory, and paf installed
+  outside ``/home``.
 
 Set up the shared directory
 ---------------------------

@@ -10,5 +10,5 @@
 include CHANGELOG.md REUSE.toml SECURITY.md
 recursive-include LICENSES *
 include tests/*.py tests/*.sh
-recursive-include tools *.py
+recursive-include tools *.py *.sh
 global-exclude __pycache__ *.py[cod]
