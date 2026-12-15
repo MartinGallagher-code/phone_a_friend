@@ -74,6 +74,7 @@ Contents
    :maxdepth: 2
 
    installation
+   administration
    usage
    security
    sp800-53
