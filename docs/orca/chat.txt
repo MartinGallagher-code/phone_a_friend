@@ -1,0 +1,28 @@
+== press Return
+  says: return
+  says: CHATS                    │ chat with bob
+        › bob                    │ ────────────────────────────────────────────────────────────────────────
+        GROUPS                   │
+        USERS                    │
+         + carol                 │
+        [21 empty rows]
+                                 │ 15:33 bob: hello from bob
+                                 │ ────────────────────────────────────────────────────────────────────────
+                                 │ >
+== type 'hello bob'
+  says:  h
+  echo: hello
+  says: space
+  echo: bob
+== press Return
+  says: return
+  says: [18 empty rows]
+                                 │ 15:33 bob: hello from bob
+                                 │ 15:34 alice: hello bob
+                                 │ ────────────────────────────────────────────────────────────────────────
+                                 │ >
+== bob sends 'are you there?'
+  says: [18 empty rows]
+                                 │ 15:33 bob: hello from bob
+                                 │ 15:34 alice: hello bob
+                                 │ 15:34 bob: are you there?

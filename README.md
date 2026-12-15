@@ -23,7 +23,7 @@ sending and receiving itself. A curses TUI runs in any bash terminal.
 INVITES               │ chat with bob (active) - verified ✓
  ✉ carol (chat)       │ ───────────────────────────────────────────────
 CHATS                 │
- •bob ✓               │
+›•bob ✓               │
  ◦dave ●2             │
   frank               │
 GROUPS                │ 08:58 bob: morning! still on for lunch?
@@ -176,7 +176,10 @@ USERS                 │ 09:01 bob: the noodle place on fifth
   says what the DISA STIG means for paf, tested in CI on every change;
   [How many users a shared directory holds](https://phone-a-friend.readthedocs.io/en/latest/scale.html)
   gives the load each client puts on the filesystem, measured up to 500
-  users, and what it means on NFS.
+  users, and what it means on NFS. For procurement,
+  [Accessibility (Section 508)](https://phone-a-friend.readthedocs.io/en/latest/accessibility.html)
+  is the Accessibility Conformance Report (VPAT), with what the Orca screen
+  reader says on each screen; `NO_COLOR=1` turns the TUI's colours off.
 * **Found a vulnerability?** Report it privately, not in a public issue:
   [SECURITY.md](https://github.com/MartinGallagher-code/phone_a_friend/blob/main/SECURITY.md)
   says how, what is in scope, and which versions get fixes.

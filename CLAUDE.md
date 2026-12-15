@@ -62,6 +62,14 @@ changed rewrites every file byte for byte, and `git status` stays clean.
 The page's tables of keys, slash commands and subcommands are written by
 hand: keep them in step with `KEY_REFERENCE` in `tui.py` and `paf --help`.
 
+`tools/orca_session.py` runs `paf` under the Orca screen reader and writes
+what Orca says to `docs/orca/`, which `docs/accessibility.rst` (the Section
+508 report, PAF-033) includes. Run it again when what a screen shows, or
+where the cursor sits, changes, and keep the report's rows true. It needs
+`orca gnome-terminal xvfb xdotool dbus-x11 at-spi2-core` from apt (Ubuntu
+24.04), and about half a minute a scenario. Check the docs' accessibility
+with axe-core after changing `docs/_static/` or the theme.
+
 Clients of different versions meet in the same shared directory, so its
 layout and file formats are part of the interface: a version that can no
 longer read a directory, or a `config.enc`, that an earlier version wrote is

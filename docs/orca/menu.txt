@@ -1,0 +1,40 @@
+== type '/menu'
+  says:    /
+  echo: /menu
+== press Return
+  says: return
+  says: GR┌─ bob ──────────────────┐elcome! Select a chat or group on the left.
+        US│›Open                   │
+== press Down
+  says:  +│›Unfriend               │lick a chat or group to open it. Double-click
+== press Down
+  says:   │›Verify (safety number) │n invite to answer it, or a name under USERS
+== press Escape
+  says: escape
+  says: GROUPS                   │ Welcome! Select a chat or group on the left.
+        USERS                    │
+         + carol                 │ Click a chat or group to open it. Double-click
+                                 │ an invite to answer it, or a name under USERS
+                                 │ to invite them to chat. Right-click (or /menu)
+                                 │ for a menu of what you can do with an item.
+        [1 empty row]
+                                 │ Invites push public keys: without an accepted
+                                 │ invite, messages cannot be decrypted.
+        [1 empty row]
+                                 │ Keys
+                                 │   Up/Down        select in the left pane
+                                 │   Enter          open the selection, or send
+                                 │   Ctrl-N         invite a user to chat
+                                 │   Ctrl-G         create a group
+                                 │   Ctrl-O         invite a user to the open group
+                                 │   Ctrl-F         search every conversation
+                                 │   PgUp/PgDn      scroll the conversation, or this page
+                                 │   Left/Right     move the cursor in the input line
+                                 │   Home/End       start / end of the line
+                                 │                  (also Ctrl-A / Ctrl-E)
+                                 │   Backspace/Del  delete before / under the cursor
+                                 │   Esc            clear the input line, or quit
+        [1 empty row]
+                                 │ Mouse                                                                  ▼
+                                 │ ────────────────────────────────────────────────────────────────────────
+        [1 empty row]
