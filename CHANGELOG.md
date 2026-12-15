@@ -11,6 +11,30 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.8.1 — 2026-12-15
+
+Two designs for the owner to decide on: smart-card sign-in (PAF-022) and
+forward secrecy (PAF-026). Nothing is built.
+
+### Added
+
+- **"Smart-card sign-in (proposed)"** (`docs/smartcard.rst`). An agency's
+  PIV card or CAC carries keys that the user cannot change, and its
+  key-management key may be RSA or elliptic-curve. So the design has two
+  tiers. In the first, the card unlocks `config.enc`; it works with any
+  card and is a minor version. In the second, a P-256 card's key is the
+  identity key, and its ECDH runs on the card. It also covers recovery
+  after a lost card, PKCS#11 through OpenSC as an optional extra, and
+  testing with SoftHSM2.
+- **"Forward secrecy (proposed)"** (`docs/forward-secrecy.rst`). Weekly
+  signed epoch keys in the shared directory, deleted after a window, with
+  each user's history kept in their own history file. It says what this
+  protects: old copies of the shared directory, and the other side of a
+  chat, but not a user whose account is taken. It would need a new
+  directory format (3.0), and it explains how it meets the records
+  archive.
+- The SP 800-53 mapping's IA-2(1) and SC-12 rows point to them.
+
 ## 2.8.0 — 2026-12-15
 
 paf with a screen reader, and a Section 508 conformance report (PAF-033).

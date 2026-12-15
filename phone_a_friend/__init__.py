@@ -3,5 +3,5 @@
 
 """phone_a_friend - serverless encrypted chat over a shared directory."""
 
-__version__ = "2.8.0"
+__version__ = "2.8.1"
 __copyright__ = "Copyright (C) 2026 Martin J. Gallagher"

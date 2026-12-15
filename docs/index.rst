@@ -82,6 +82,8 @@ Contents
    sp800-53
    accessibility
    archive
+   smartcard
+   forward-secrecy
    storage
    api
 
