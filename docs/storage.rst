@@ -37,7 +37,9 @@ Every encrypted file (``config.enc``, invites, replies, messages) is a JSON
 object with a ``"v"`` field naming its format, currently ``2``, and its
 ciphertext in base64 under ``"blob"`` or ``"sealed"``. Two kinds are ``3``,
 which a paf older than the version that brought them cannot read: a
-``config.enc`` a smart card locks (2.9.0, :doc:`smartcard`), and a
+``config.enc`` a smart card locks (2.9.0, :doc:`smartcard`; from 2.12.0
+its ``"identity"`` names the card and key that hold the identity key,
+when one does, and paf 2.11 and earlier cannot use that account), and a
 forward-secret direct message (2.10.0, :doc:`forward-secrecy`), which also
 names the weeks of its two keys, ``"weeks"``. ``epochs.json``, written only
 by a user who turns forward secrecy on, holds the public halves of their

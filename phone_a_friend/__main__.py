@@ -123,17 +123,22 @@ def _pin(token: str) -> str:
     return os.environ.get("PAF_PIN") or getpass.getpass(f"PIN for {token}: ")
 
 
-def _login(args, shared: SharedDir, user: str) -> Session:
+def _login(args, shared: SharedDir, user: str, new_identity: bool = False) -> Session:
     """Log in with the passphrase, or with the smart card that locks the
-    account (its recovery passphrase with --recovery)."""
+    account (its recovery passphrase with --recovery). A card that holds
+    the identity key stays open, logged in, until paf exits."""
     if Session.card_lock(shared, user) is None or args.recovery:
         what = "recovery passphrase" if args.recovery else "passphrase"
-        return Session.login(shared, user, _passphrase(args, what=what))
+        return Session.login(shared, user, _passphrase(args, what=what),
+                             new_identity=new_identity)
     card = Card(_pin)
+    session = None
     try:
-        return Session.login(shared, user, None, card=card)
+        session = Session.login(shared, user, None, card=card)
+        return session
     finally:
-        card.close()
+        if session is None or not session.identity_on_card:
+            card.close()
 
 
 def _open_session(args) -> Session:
@@ -421,8 +426,9 @@ def _key_line(key) -> str:
 
 
 def cmd_card(args) -> None:
-    if args.action != "add" and (args.with_recovery or args.without_recovery
-                                 or args.key or args.token):
+    if args.action != "add" and (args.with_recovery or args.without_recovery):
+        raise StoreError(f"paf card {args.action} takes no recovery option")
+    if args.action not in ("add", "identity") and (args.key or args.token):
         raise StoreError(f"paf card {args.action} takes no options")
     if args.action == "keys":
         card = Card(_pin)
@@ -444,6 +450,26 @@ def cmd_card(args) -> None:
         print(f"{user}: locked by the smart card {lock['token']}, "
               f"key {lock['id']} ({lock['label']}, {lock['alg']})")
         print("recovery passphrase: " + ("yes" if lock["recovery"] else "no"))
+        ident = lock["identity"]
+        print("identity key: " + ("software" if not ident else
+              f"on the card {ident['token']}, key {ident['id']} ({ident['label']})"))
+        return
+    if args.action == "new-identity":
+        if not args.recovery:
+            raise StoreError("paf --recovery card new-identity: it is for a "
+                             "lost card, so it logs in with the recovery passphrase")
+        _login(args, shared, user, new_identity=True)
+        print(f"{user} has a new identity key: contacts see a key change, and "
+              "compare safety numbers with you again")
+        return
+    if args.action == "identity":
+        s = _login(args, shared, user)
+        card = Card(_pin)
+        key = card.choose(args.key, args.token)
+        s.use_card_identity(card, key)
+        print(f"{user}'s identity key is now the card's key {key.key_id.hex()} "
+              f"({key.label}): contacts see a key change, and compare safety "
+              "numbers with you again")
         return
     if args.action == "remove":
         s = _login(args, shared, user)
@@ -553,16 +579,20 @@ def build_parser() -> argparse.ArgumentParser:
         "card",
         help="lock your account with a smart card (PIV or CAC) instead of "
         "a passphrase: keys lists the cards' keys, add locks it, status "
-        "shows what locks it, remove goes back to a passphrase",
+        "shows what locks it, remove goes back to a passphrase; identity "
+        "makes a P-256 key on the card your identity key, new-identity "
+        "replaces it when the card is lost",
     )
-    p.add_argument("action", choices=["keys", "add", "status", "remove"])
+    p.add_argument("action", choices=["keys", "add", "status", "remove",
+                                      "identity", "new-identity"])
     p.add_argument("--with-recovery", action="store_true",
                    help="add: keep a recovery passphrase too, asked for")
     p.add_argument("--without-recovery", action="store_true",
                    help="add: only the card opens the account")
-    p.add_argument("--key", help="add: the card key's id in hex "
+    p.add_argument("--key", help="add, identity: the card key's id in hex "
                    "(default 03, PIV key management, else the only one)")
-    p.add_argument("--token", help="add: the card's label, if several are present")
+    p.add_argument("--token", help="add, identity: the card's label, if "
+                   "several are present")
     return parser
 
 

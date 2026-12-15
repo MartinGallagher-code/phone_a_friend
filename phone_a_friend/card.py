@@ -249,17 +249,33 @@ class Card:
                 return key
         raise CardError("the card that locks this account is not in a reader")
 
-    def unwrap(self, spec: dict) -> bytes:
-        """Ask the card to unwrap a key :func:`crypto.card_wrap` wrapped."""
-        key = self.find(crypto.b64d(spec["pub"]))
+    def _private(self, key: CardKey):
+        """(a logged-in session, the private key of ``key``)."""
         session = self._login(key)
         c = self._const
-        P = self._P
         privs = session.findObjects([(c("CKA_CLASS"), c("CKO_PRIVATE_KEY")),
                                      (c("CKA_ID"), key.key_id)])
         if not privs:
-            raise CardError("the card has the public key that locks this "
-                            "account, but not its private key")
+            raise CardError(f"the card has the public key {key.key_id.hex()}, "
+                            "but not its private key")
+        return session, privs[0]
+
+    def derive(self, key: CardKey, point: bytes) -> bytes:
+        """The P-256 ECDH secret of ``key`` and the public key ``point``
+        (tier 2: the identity key is the card's)."""
+        session, priv = self._private(key)
+        try:
+            return self._derive(session, priv, point, 32)
+        except self._P.PyKCS11Error as exc:
+            raise CardError(f"the card could not do ECDH: {exc}") from exc
+
+    def unwrap(self, spec: dict) -> bytes:
+        """Ask the card to unwrap a key :func:`crypto.card_wrap` wrapped."""
+        key = self.find(crypto.b64d(spec["pub"]))
+        session, priv = self._private(key)
+        c = self._const
+        P = self._P
+        privs = [priv]
         alg = spec["alg"]
         try:
             if alg.startswith("rsa-oaep-"):
@@ -311,3 +327,32 @@ class Card:
             except self._P.PyKCS11Error:
                 pass
         self._sessions.clear()
+
+
+class CardIdentity:
+    """A user's identity key on a card (PAF-022, tier 2), in place of the
+    software key: it does ECDH on the card, as
+    ``ec.EllipticCurvePrivateKey.exchange`` would, and knows its public
+    key. Only a P-256 key can be one."""
+
+    def __init__(self, card: Card, key: CardKey):
+        from cryptography.hazmat.primitives import serialization
+
+        if key.kind != "p256":
+            raise CardError(
+                f"the card's key {key.key_id.hex()} is {key.kind.upper()}, and "
+                "an identity key must be P-256; paf card add can still lock "
+                "config.enc with it")
+        self.card = card
+        self.key = key
+        self._pub = serialization.load_der_public_key(key.spki)
+
+    def public_key(self):
+        return self._pub
+
+    def exchange(self, algorithm, peer_public_key) -> bytes:
+        from cryptography.hazmat.primitives import serialization
+
+        point = peer_public_key.public_bytes(
+            serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+        return self.card.derive(self.key, point)

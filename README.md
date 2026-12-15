@@ -432,7 +432,13 @@ paf -d /srv/paf -u alice --recovery status            # the recovery passphrase,
 paf -d /srv/paf -u alice card remove                  # back to a passphrase
 ```
 
-Upgrade every device you log in from to 2.9.0 first. The
+From 2.12.0, on a card whose key is P-256, `paf card identity` makes the
+card's key your identity key, so it never leaves the card; contacts see a
+key change and verify you again. If that card is lost,
+`paf --recovery card new-identity` gives the account a new key.
+
+Upgrade every device you log in from to 2.9.0 first (2.12.0 for
+`card identity`). The
 [smart card page](https://phone-a-friend.readthedocs.io/en/latest/smartcard.html)
 has the details: what it protects, recovery, and what is not yet tested.
 
