@@ -53,6 +53,8 @@ USERS                 │ 09:01 bob: the noodle place on fifth
   it in person or by phone; if it matches, mark the contact verified and
   the left pane shows `✓` beside them. If a contact's key ever changes, paf
   keeps the old one, shows `!`, and says "bob's key changed — /verify bob".
+  Until you accept the new key, paf will not send bob a direct message: it
+  would go to the old key, which may be in someone else's hands (from 2.6.1).
 * **Create groups and invite people** — each group has a random symmetric
   key; inviting someone pushes the group key to them (sealed to their public
   key). Any member can invite others.

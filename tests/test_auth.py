@@ -586,7 +586,7 @@ class MigrationAuthTest(unittest.TestCase):
         with open(self.shared.identity_path("bob"), "w") as fh:
             json.dump(dict(ident, name="bob"), fh)
         self.assertEqual(a.process_replies(), ["bob's key changed — /verify bob"])
-        with self.assertRaisesRegex(StoreError, "has not upgraded"):
+        with self.assertRaisesRegex(StoreError, "not sent: bob's key changed"):
             a.send_message("dm", "bob", "x")
 
     def test_a_0x_invite_from_a_0x_user_is_listed(self):
