@@ -98,3 +98,32 @@ a shared POSIX group:
 
 The client creates its own subdirectories (drop-boxes get the sticky bit so
 users cannot delete each other's files).
+
+A classification or CUI banner
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+From 2.6.0, the directory's administrator can have every client show a
+marking, such as ``CUI`` or ``UNCLASSIFIED//FOUO``, on the top and bottom
+lines of the TUI, on every screen and above every popup, and above and below
+the output of every ``paf`` command that opens the directory:
+
+.. code-block:: bash
+
+   echo '{"text": "CUI", "color": "purple"}' | sudo tee /srv/paf/banner.json
+   sudo chmod 644 /srv/paf/banner.json
+   sudo chmod +t /srv/paf             # so no member can delete or rename it
+
+``"text"`` is one line, at most 200 characters. ``"color"`` is one of
+``green``, ``blue``, ``red``, ``purple``, ``orange`` (drawn as yellow: a
+terminal has no orange), ``yellow``, ``white`` and ``cyan``, or left out; with
+none, or one paf does not know, the banner is drawn in reverse video. On
+output that is not a terminal, or with ``NO_COLOR`` set, the CLI prints the
+bare text.
+
+paf honours ``banner.json`` only if it is a regular file (not a symbolic
+link) owned by root or by the owner of the shared directory, that no group or
+other user can write. Otherwise it shows no banner and warns, on stderr and
+on the TUI's status line, so a member of the group cannot set a false
+marking. A member who can write the shared directory could still delete or
+rename the file, unless the directory has the sticky bit (``chmod +t``, as
+above). No file, no banner. The TUI reads the file when it starts.

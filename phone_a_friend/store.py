@@ -119,6 +119,15 @@ FEATURES = ["group-rekey", "signed-messages"]
 REPLIES = SIGNED | {"contact_accept"}
 
 
+#: The banner's colours, as the CUI and classification markings name them
+#: (curses has no orange, so ``orange`` is drawn as yellow).
+BANNER_COLORS = ("green", "blue", "red", "purple", "orange", "yellow",
+                 "white", "cyan")
+
+#: The longest banner text paf shows: one line, cut to the screen after.
+BANNER_MAX = 200
+
+
 class StoreError(Exception):
     pass
 
@@ -326,6 +335,56 @@ class SharedDir:
             raise StoreError(
                 f"shared directory does not exist: {self.root}"
             )
+
+    def banner_path(self) -> str:
+        return os.path.join(self.root, "banner.json")
+
+    def banner(self) -> Tuple[Optional[Tuple[str, str]], Optional[str]]:
+        """The marking the directory's administrator set (PAF-034):
+        ``((text, colour), None)``, ``(None, None)`` when there is no
+        ``banner.json``, or ``(None, why)`` when there is one paf will not
+        show. Only a regular file owned by root or by the shared
+        directory's owner, that no group or other user can write, is
+        honoured: anyone else could otherwise set a false marking. Colour
+        is ``""`` when the file names none, or one paf does not know."""
+        path = self.banner_path()
+        try:
+            st = os.lstat(path)
+        except FileNotFoundError:
+            return None, None
+        except OSError as exc:
+            return None, f"cannot read {path}: {exc.strerror}"
+        try:
+            admin = os.stat(self.root).st_uid
+        except OSError as exc:
+            return None, f"cannot read {self.root}: {exc.strerror}"
+        if not stat.S_ISREG(st.st_mode):
+            return None, f"ignored {path}: it is not a regular file"
+        if st.st_uid not in (0, admin):
+            return None, (f"ignored {path}: it is not owned by root or by "
+                          "the shared directory's owner")
+        if st.st_mode & 0o022:
+            return None, (f"ignored {path}: a group or other users can "
+                          "write it")
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError) as exc:
+            return None, f"ignored {path}: {exc}"
+        text = data.get("text") if isinstance(data, dict) else None
+        if not isinstance(text, str):
+            return None, f"ignored {path}: it has no \"text\""
+        text = " ".join("".join(
+            ch if ch.isprintable() else " " for ch in text
+        ).split())[:BANNER_MAX]
+        if not text:
+            return None, f"ignored {path}: its \"text\" is empty"
+        color = data.get("color", "")
+        if not isinstance(color, str) or color.lower() not in BANNER_COLORS:
+            return (text, ""), (None if color == "" else
+                                f"{path}: unknown colour {color!r}, "
+                                "shown without one")
+        return (text, color.lower()), None
 
     def user_exists(self, name: str) -> bool:
         return os.path.isfile(self.identity_path(name))

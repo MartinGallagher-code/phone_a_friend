@@ -246,6 +246,29 @@ someone else, its owner (or root) can run
 `chmod 1777 /srv/paf/dm /srv/paf/groups` and
 `chmod +t /srv/paf/users /srv/paf/invites /srv/paf/replies`.
 
+### A classification or CUI banner
+
+From 2.6.0, the directory's administrator can have every client show a
+marking, such as `CUI` or `UNCLASSIFIED//FOUO`, on the top and bottom lines
+of the TUI, on every screen and above every popup, and above and below the
+output of every `paf` command that opens the directory:
+
+```bash
+echo '{"text": "CUI", "color": "purple"}' | sudo tee /srv/paf/banner.json
+sudo chmod 644 /srv/paf/banner.json
+sudo chmod +t /srv/paf             # so no member can delete or rename it
+```
+
+The colours are `green`, `blue`, `red`, `purple`, `orange` (drawn as yellow:
+a terminal has no orange), `yellow`, `white` and `cyan`; with none, the
+banner is drawn in reverse video, and on output that is not a terminal (or
+with `NO_COLOR` set) it is the bare text. paf honours `banner.json` only if
+it is a regular file owned by root or by the shared directory's owner, that
+no group or other user can write; otherwise it shows no banner and warns, on
+stderr and on the TUI's status line, so a member cannot set a false marking.
+No file, no banner. The TUI reads it when it starts. The text is one line,
+at most 200 characters.
+
 ## Use
 
 ```bash
@@ -449,6 +472,8 @@ publishes, so these checks hold from 2.1.2 on.
   groups/<gid>/meta.json         public group metadata
   groups/<gid>/msgs/<...>.json   group messages, group-key encrypted
   groups/<gid>/msgs/<...>.member a member's record, group-key encrypted
+  beacons/<name>.<device>.json   presence, typing and read receipts
+  banner.json                    the administrator's banner, if any
 ```
 
 ## License
