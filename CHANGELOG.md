@@ -11,6 +11,31 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.6.5 — 2026-12-15
+
+An SBOM and signed build provenance with every release (PAF-031).
+
+### Added
+
+- **`publish.yml` has an `attest` job**, which the PyPI upload and the
+  `paf.pyz` attachment wait for. It writes a CycloneDX 1.5 SBOM of the
+  release, `phoneafriend-X.Y.Z.cdx.json`. It then signs, through Sigstore,
+  build-provenance and SBOM attestations for the sdist, the wheel and
+  `paf.pyz`, which GitHub keeps. On a release, it attaches the SBOM to it.
+- **`tools/check_release.py sbom --out FILE FILE...`** writes the SBOM,
+  using the standard library only. The SBOM names paf, its one dependency
+  (`cryptography`, read from `pyproject.toml`) and each file of the release
+  with its SHA-256 and SHA-512. Its serial number follows the files'
+  hashes. `tests/test_release.py` covers the SBOM and the new job; the
+  output passes the CycloneDX 1.5 schema (checked by hand with
+  `cyclonedx-python-lib`, strict).
+- **Verifying a release** (`docs/installation.rst`) says how a site checks
+  a downloaded file with `gh attestation verify`. README's release runbook
+  includes the check.
+
+Not yet run: `publish.yml` runs only on a release, which a cloud session
+cannot make (PAF-010). The first release after this one is the first run.
+
 ## 2.6.4 — 2026-12-15
 
 paf on a DISA STIG-hardened RHEL 9 host (PAF-030).

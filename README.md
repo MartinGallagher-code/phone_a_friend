@@ -440,12 +440,19 @@ both the PyPI upload and `paf.pyz`:
    target `main`. Title it `vX.Y.Z`, paste that version's `CHANGELOG.md`
    section as the notes, and click **Publish release**.
 3. Watch **Actions → Publish to PyPI** (about ten minutes). It checks the
-   tag, runs the whole of CI on that commit, then uploads the sdist and wheel
-   CI built to PyPI and attaches the `paf.pyz` CI ran on Rocky Linux 9.
+   tag and runs the whole of CI on that commit. Then (from 2.6.5) it writes
+   a CycloneDX SBOM, and signs build-provenance and SBOM attestations for
+   the sdist, the wheel and `paf.pyz`. Only then does it upload the sdist
+   and wheel CI built to PyPI, and attach the `paf.pyz` CI ran on Rocky
+   Linux 9, and the SBOM, to the release.
 4. Check that [PyPI](https://pypi.org/project/phoneafriend/) shows `X.Y.Z`,
-   that the release lists `paf.pyz` under *Assets*, and that the
+   that the release lists `paf.pyz` and `phoneafriend-X.Y.Z.cdx.json` under
+   *Assets*, and that the
    [latest release](https://github.com/MartinGallagher-code/phone_a_friend/releases/latest)
-   link downloads a `paf.pyz` whose `python3 paf.pyz --version` says `X.Y.Z`.
+   link downloads a `paf.pyz` whose `python3 paf.pyz --version` says
+   `X.Y.Z`. Then check the attestation, as a site would:
+   `gh attestation verify paf.pyz --repo MartinGallagher-code/phone_a_friend`
+   ([Verifying a release](https://phone-a-friend.readthedocs.io/en/latest/installation.html#verifying-a-release)).
 
 The workflow refuses, failing the run with one line and uploading nothing:
 
@@ -456,7 +463,8 @@ The workflow refuses, failing the run with one line and uploading nothing:
   `main`; from `main` it uploads `v` + `__version__` to PyPI and attaches
   nothing;
 * anything at all, if any CI job fails on the commit;
-* a `paf.pyz` whose `--version` is not the tag's.
+* a `paf.pyz` whose `--version` is not the tag's;
+* anything at all, if the SBOM or an attestation cannot be made.
 
 Pushing a tag on its own publishes nothing. A refused release can be
 deleted, with its tag, and made again once the fix is merged (under the

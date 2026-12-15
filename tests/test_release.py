@@ -435,6 +435,82 @@ class SdistTest(unittest.TestCase):
         self.assertTrue(stderr.splitlines()[-1].startswith("check_release: bad.tar.gz: its suite fails"))
 
 
+class SbomTest(unittest.TestCase):
+    """The CycloneDX SBOM publish.yml attaches and attests (PAF-031)."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="paf-sbom-")
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.files = []
+        for name, data in (("phoneafriend-9.9.9.tar.gz", b"sdist"),
+                           ("phoneafriend-9.9.9-py3-none-any.whl", b"wheel"),
+                           ("paf.pyz", b"pyz")):
+            path = os.path.join(self.dir, name)
+            with open(path, "wb") as fh:
+                fh.write(data)
+            self.files.append(path)
+
+    def test_describes_paf_its_dependency_and_every_file(self):
+        import datetime
+        import hashlib
+        when = datetime.datetime(2026, 12, 15, 12, 0, 0, 5,
+                                 tzinfo=datetime.timezone.utc)
+        bom = check_release.sbom("9.9.9", self.files, now=when)
+        self.assertEqual((bom["bomFormat"], bom["specVersion"]), ("CycloneDX", "1.5"))
+        self.assertEqual(bom["metadata"]["timestamp"], "2026-12-15T12:00:00Z")
+        main = bom["metadata"]["component"]
+        self.assertEqual(main["purl"], "pkg:pypi/phoneafriend@9.9.9")
+        self.assertEqual(main["licenses"], [{"license": {"id": "GPL-3.0-or-later"}}])
+        crypto, *files = bom["components"]
+        self.assertEqual(crypto["purl"], "pkg:pypi/cryptography")
+        self.assertIn("cryptography>=", crypto["description"])
+        self.assertEqual(sorted(f["name"] for f in files),
+                         sorted(os.path.basename(p) for p in self.files))
+        for f in files:
+            with open(os.path.join(self.dir, f["name"]), "rb") as fh:
+                data = fh.read()
+            self.assertEqual(f["hashes"], [
+                {"alg": "SHA-256", "content": hashlib.sha256(data).hexdigest()},
+                {"alg": "SHA-512", "content": hashlib.sha512(data).hexdigest()}])
+        deps = {d["ref"]: d["dependsOn"] for d in bom["dependencies"]}
+        self.assertEqual(deps[main["bom-ref"]], ["pkg:pypi/cryptography"])
+        self.assertEqual(deps["file:paf.pyz"], [main["bom-ref"]])
+
+    def test_serial_number_follows_the_files(self):
+        one = check_release.sbom("9.9.9", self.files)["serialNumber"]
+        self.assertEqual(check_release.sbom("9.9.9", self.files)["serialNumber"], one)
+        self.assertTrue(one.startswith("urn:uuid:"))
+        with open(self.files[0], "ab") as fh:
+            fh.write(b"changed")
+        self.assertNotEqual(check_release.sbom("9.9.9", self.files)["serialNumber"], one)
+
+    def test_dependencies_come_from_pyproject(self):
+        self.assertEqual(check_release.requirements(), ["cryptography>=3.4"])
+        with open(os.path.join(self.dir, "pyproject.toml"), "w") as fh:
+            fh.write('[project]\nname = "x"\n')
+        with self.assertRaisesRegex(Refused, "no dependencies list"):
+            check_release.requirements(self.dir)
+
+    def test_no_files(self):
+        with self.assertRaisesRegex(Refused, "no files"):
+            check_release.sbom("9.9.9", [])
+
+    def test_command(self):
+        import json
+        out = os.path.join(self.dir, "sbom.cdx.json")
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            self.assertEqual(check_release.main(["sbom", "--out", out, *self.files]), 0)
+        self.assertIn("CycloneDX SBOM of 3 file(s)", printed.getvalue())
+        with open(out) as fh:
+            bom = json.load(fh)
+        self.assertEqual(bom["metadata"]["component"]["version"], phone_a_friend.__version__)
+        with contextlib.redirect_stderr(io.StringIO()) as err, \
+                mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""}):
+            code = check_release.main(["sbom", "--out", out, os.path.join(self.dir, "nope")])
+        self.assertEqual(code, 1)
+        self.assertIn("no such file for the SBOM", err.getvalue())
+
+
 @unittest.skipUnless(yaml, "needs PyYAML")
 @unittest.skipUnless(os.path.isdir(WORKFLOWS), "needs the checkout's .github/workflows")
 class WorkflowTest(unittest.TestCase):
@@ -472,16 +548,48 @@ class WorkflowTest(unittest.TestCase):
 
     def test_everything_waits_for_verify_and_ci(self):
         jobs = self.publish["jobs"]
-        self.assertEqual(set(jobs), {"verify", "ci", "publish", "pyz"})
+        self.assertEqual(set(jobs), {"verify", "ci", "attest", "publish", "pyz"})
         verify = " ".join(self.runs(jobs["verify"]))
         self.assertIn("tools/check_release.py tag", verify)
         self.assertEqual(jobs["verify"]["steps"][0]["with"]["fetch-depth"], 0)
         self.assertEqual(jobs["ci"]["uses"], "./.github/workflows/ci.yml")
         self.assertEqual(self.needs(jobs["ci"]), {"verify"})
-        for name in ("publish", "pyz"):
+        for name in ("attest", "publish", "pyz"):
             with self.subTest(job=name):
                 self.assertTrue({"verify", "ci"} <= self.needs(jobs[name]))
                 self.assertNotIn("always()", str(jobs[name].get("if", "")))
+
+    def test_nothing_ships_before_it_is_attested(self):
+        jobs = self.publish["jobs"]
+        for name in ("publish", "pyz"):
+            with self.subTest(job=name):
+                self.assertIn("attest", self.needs(jobs[name]))
+        self.assertEqual(jobs["verify"]["outputs"]["version"],
+                         "${{ steps.tag.outputs.version }}")
+
+    def test_attest_makes_the_sbom_then_signs_every_file(self):
+        attest = self.publish["jobs"]["attest"]
+        self.assertEqual(attest["permissions"], {
+            "contents": "write", "id-token": "write", "attestations": "write"})
+        steps = attest["steps"]
+        downloads = [s["with"]["name"] for s in steps
+                     if s.get("uses", "").startswith("actions/download-artifact@")]
+        self.assertEqual(downloads, ["dist", "paf.pyz"])
+        uses = [s.get("uses", "") for s in steps]
+        sbom = next(i for i, s in enumerate(steps) if "check_release.py sbom" in s.get("run", ""))
+        provenance = next(i for i, u in enumerate(uses)
+                          if u.startswith("actions/attest-build-provenance@"))
+        signed_sbom = next(i for i, u in enumerate(uses) if u.startswith("actions/attest-sbom@"))
+        self.assertLess(sbom, provenance)
+        self.assertLess(sbom, signed_sbom)
+        for i in (provenance, signed_sbom):
+            subjects = steps[i]["with"]["subject-path"].split()
+            self.assertEqual(subjects, ["release/*.tar.gz", "release/*.whl", "release/paf.pyz"])
+        self.assertIn("phoneafriend-$VERSION.cdx.json", steps[sbom]["run"])
+        self.assertIn(".cdx.json", steps[signed_sbom]["with"]["sbom-path"])
+        upload = next(s for s in steps if "gh release upload" in s.get("run", ""))
+        self.assertEqual(upload["if"], "github.event_name == 'release'")
+        self.assertIn(".cdx.json", upload["run"])
 
     def test_publish_uploads_what_ci_built(self):
         publish = self.publish["jobs"]["publish"]
