@@ -11,6 +11,18 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.12.1 — 2026-12-15
+
+### Changed
+
+- The package's licence is now written as an SPDX expression,
+  `license = "GPL-3.0-or-later"` with `license-files = ["LICENSE"]`
+  (PEP 639), in place of the TOML table and the licence classifier,
+  which setuptools stops supporting after 18 February 2027 (PAF-044).
+  Building from source needs setuptools 77 or later, which pip fetches
+  by itself; the licence is unchanged, and so are the RPMs, which write
+  their own metadata.
+
 ## 2.12.0 — 2026-12-15
 
 ### Added
