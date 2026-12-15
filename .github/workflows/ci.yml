@@ -179,7 +179,7 @@ jobs:
   rpm:
     # The RPM (PAF-035), built on the release it is for: its %check runs the
     # whole suite against that release's own cryptography (3.3.1 from the
-    # python39 stream on EL8, 36 on EL9), then dnf installs it and two users
+    # python39 stream on EL8, 36 on EL9, 49 on EL10), then dnf installs it and two users
     # chat with the installed paf, in and out of FIPS mode.
     name: rpm (${{ matrix.name }})
     runs-on: ubuntu-latest
@@ -195,6 +195,10 @@ jobs:
             image: quay.io/rockylinux/rockylinux:9
             python: python3
             tag: el9
+          - name: Rocky Linux 10
+            image: quay.io/rockylinux/rockylinux:10
+            python: python3
+            tag: el10
     container: ${{ matrix.image }}
     steps:
       - uses: actions/checkout@v4
