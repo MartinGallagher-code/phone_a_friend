@@ -43,6 +43,9 @@ EVENTS = {
     "card_added": "the user locked their account with a smart card key, "
     "with or without a recovery passphrase",
     "card_removed": "the user went back to a passphrase from a smart card",
+    "forward_secrecy": "the user turned forward secrecy on or off (state)",
+    "epoch_keys_deleted": "paf deleted the user's week keys whose time was "
+    "up (weeks: how many), after copying what they open into the history",
     "fips_refused": "PAF_FIPS_REQUIRED=1 and OpenSSL was not in FIPS mode",
     "invite_sent": "the user invited peer to a chat, or to group",
     "invite_accepted": "the user accepted peer's invite",

@@ -13,6 +13,8 @@ database and no server process. The layout:
      users/<name>/identity.json     public identity (name + public key)
      users/<name>/config.enc        that user's client config, encrypted
      users/<name>/config.lock       held while a save merges config.enc
+     users/<name>/epochs.json       public week keys, signed (forward secrecy)
+     users/<name>/history/<tag>/    kept forward-secret messages, encrypted
      invites/<name>/<id>.json       sealed invites pushed TO <name>
      replies/<name>/<id>.json       sealed invite replies pushed TO <name>
      dm/<hidden>/<ts>-<rand>.json   direct messages, pair-key encrypted
@@ -33,7 +35,14 @@ and is in the clear: ``{"text": "CUI", "color": "purple"}``
 
 Every encrypted file (``config.enc``, invites, replies, messages) is a JSON
 object with a ``"v"`` field naming its format, currently ``2``, and its
-ciphertext in base64 under ``"blob"`` or ``"sealed"``. ``identity.json``
+ciphertext in base64 under ``"blob"`` or ``"sealed"``. Two kinds are ``3``,
+which a paf older than the version that brought them cannot read: a
+``config.enc`` a smart card locks (2.9.0, :doc:`smartcard`), and a
+forward-secret direct message (2.10.0, :doc:`forward-secrecy`), which also
+names the weeks of its two keys, ``"weeks"``. ``epochs.json``, written only
+by a user who turns forward secrecy on, holds the public halves of their
+week keys, signed with their signing key; ``history/`` is theirs alone
+(mode 700), one file per kept message. ``identity.json``
 carries ``"v"`` and the P-256 public key, and, for an account migrated from
 0.x, ``"legacy_pub"``: the X25519 key it replaced. Files written by 0.x have
 no ``"v"`` (:doc:`security`, *Migrating from 0.x*).

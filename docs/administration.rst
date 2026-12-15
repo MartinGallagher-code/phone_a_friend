@@ -268,8 +268,9 @@ key after comparing safety numbers.
    ``group_rekeyed`` (:doc:`security`, *Audit log*).
 
 What was sent to the old key before step 4, and every message in the
-groups before step 5, can be read by whoever holds it. paf has no forward
-secrecy yet (PAF-026).
+groups before step 5, can be read by whoever holds it, except direct
+messages that were forward secret and whose week keys are already deleted
+(:doc:`forward-secrecy`, from 2.10.0).
 
 Review the audit log
 --------------------

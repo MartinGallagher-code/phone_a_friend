@@ -370,8 +370,27 @@ def cmd_verify(args) -> None:
 
 def _key_note(s: Session, name: str) -> str:
     if name in s.config["key_changes"]:
-        return f"  key changed: paf verify {name}"
-    return "  verified" if s.is_verified(name) else ""
+        note = f"  key changed: paf verify {name}"
+    else:
+        note = "  verified" if s.is_verified(name) else ""
+    return note + ("  forward secret" if s.forward_secret(name) else "")
+
+
+def cmd_forward_secrecy(args) -> None:
+    s = _open_session_synced(args)
+    if args.state is not None:
+        s.set_forward_secrecy(args.state == "on")
+    print(f"forward secrecy: {'on' if s.forward_secrecy else 'off'}")
+    if args.state == "on":
+        print("every device you log in from must run paf 2.10 or later: an "
+              "older one cannot read forward-secret messages")
+    for c in sorted(s.config["contacts"]):
+        if s.forward_secret(c):
+            print(f"  {c}: forward secret")
+        else:
+            print(f"  {c}: not forward secret" + (
+                "" if not s.forward_secrecy else
+                f" ({c} has not turned it on, or runs a paf older than 2.10)"))
 
 
 def cmd_status(args) -> None:
@@ -520,6 +539,12 @@ def build_parser() -> argparse.ArgumentParser:
         "migrate", help="re-encrypt your 0.x messages with the FIPS algorithms"
     )
     p = sub.add_parser(
+        "forward-secrecy",
+        help="show which chats are forward secret; on/off: turn it on for "
+        "yours (every device you use must run paf 2.10 or later)",
+    )
+    p.add_argument("state", nargs="?", choices=["on", "off"])
+    p = sub.add_parser(
         "card",
         help="lock your account with a smart card (PIV or CAC) instead of "
         "a passphrase: keys lists the cards' keys, add locks it, status "
@@ -558,6 +583,7 @@ def main(argv=None) -> None:
         "presence": cmd_presence,
         "search": cmd_search,
         "card": cmd_card,
+        "forward-secrecy": cmd_forward_secrecy,
     }
     problem = audit.problem()
     if problem:

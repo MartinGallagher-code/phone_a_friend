@@ -158,7 +158,11 @@ USERS                 │ 09:01 bob: the noodle place on fifth
   after its sender began signing; an older one (from before 2.5) is marked
   `(unsigned)`. See
   [Signed messages](https://phone-a-friend.readthedocs.io/en/latest/security.html#signed-messages).
-* Out of scope: forward secrecy; unsigned messages, which prove only that
+* Forward secrecy for direct messages is opt-in, from 2.10.0: `paf
+  forward-secrecy on`, once every device you use runs 2.10, and only between
+  two users who both turned it on. See
+  [Forward secrecy](https://phone-a-friend.readthedocs.io/en/latest/forward-secrecy.html).
+* Out of scope: forward secrecy for groups; unsigned messages, which prove only that
   their writer holds the conversation's key; a user's *first* key, which is taken from
   their `identity.json` on trust, so compare safety numbers for anyone who
   matters; traffic analysis (filenames reveal timing; file ownership and
@@ -410,6 +414,7 @@ paf -d /srv/paf -u alice presence              # contacts: active / idle / away
 paf -d /srv/paf -u alice presence off          # stop sharing yours
 paf -d /srv/paf -u alice search pizza friday    # messages with both words
 paf -d /srv/paf -u bob   status                # contacts, groups, unread
+paf -d /srv/paf -u alice forward-secrecy on    # once every device you use runs 2.10
 ```
 
 ### Smart cards
@@ -542,6 +547,8 @@ signs them again.
   users/<name>/identity.json     public identity (name + public key)
   users/<name>/config.enc        that user's client config, encrypted
   users/<name>/config.lock       held while a save merges config.enc
+  users/<name>/epochs.json       public week keys, signed (forward secrecy)
+  users/<name>/history/<tag>/    kept copies of forward-secret messages, encrypted
   invites/<name>/<id>.json       sealed invites pushed TO <name>
   replies/<name>/<id>.json       sealed invite replies pushed TO <name>
   dm/<hidden>/<ts>-<rand>.json   direct messages, pair-key encrypted

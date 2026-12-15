@@ -73,6 +73,7 @@ DROP_DIR_MODE = 0o1777
 USER_DIR_MODE = 0o755
 PUBLIC_FILE_MODE = 0o644
 PRIVATE_FILE_MODE = 0o600
+PRIVATE_DIR_MODE = 0o700
 
 
 # 0.x identity keys were raw X25519 public keys, 32 bytes long.
@@ -126,6 +127,34 @@ STRICT = GROUP_SIGNED | {"sign_key"}
 #: The ``v`` of a config.enc a smart card locks (PAF-022). Its key is random
 #: and wrapped to the card; a phone_a_friend older than 2.9 says to upgrade.
 CARD_FORMAT = 3
+
+# Forward secrecy for direct messages (PAF-026), opt-in per user: a message
+# between two users who both turned it on says ``"v": 3`` and names the
+# weeks of the two keys it used. A user's week keys are made 8 weeks ahead
+# and deleted 2 weeks after their week ends.
+FS_FORMAT = 3
+WEEK = 7 * 24 * 3600
+EPOCHS_AHEAD = 8
+EPOCHS_KEEP = 2
+#: How long a deleted week key's public half stays in epochs.json, for
+#: contacts who have still to read what was sent with it.
+RETIRED_KEEP = 52
+#: How often, at most, a missing week key makes paf look at config.enc again.
+REFRESH_SECONDS = 60
+
+
+def _clock() -> float:
+    return time.time()
+
+
+def _week(ts: Optional[float] = None) -> int:
+    return int((_clock() if ts is None else ts) // WEEK)
+
+
+def _epochs_sig_data(doc: dict) -> bytes:
+    body = {k: doc[k] for k in ("name", "keys", "retired")}
+    return b"paf-epochs-v1|" + json.dumps(
+        body, sort_keys=True, separators=(",", ":")).encode()
 
 FEATURES = ["group-rekey", "signed-messages"]
 #: Every kind of reply.
@@ -430,6 +459,12 @@ class SharedDir:
     def group_msgs_dir(self, gid: str) -> str:
         return os.path.join(self.group_dir(gid), "msgs")
 
+    def epochs_path(self, name: str) -> str:
+        return os.path.join(self.user_dir(name), "epochs.json")
+
+    def history_dir(self, name: str) -> str:
+        return os.path.join(self.user_dir(name), "history")
+
     def beacons_dir(self) -> str:
         return os.path.join(self.root, "beacons")
 
@@ -568,6 +603,8 @@ class Session:
         self._ident_seen: Dict[str, tuple] = {}  # check_contact_keys' cache
         self._recorded: set = set()  # (gid, key) we hold a member record for
         self._refused_msgs: set = set()  # (target, file) of refused messages logged
+        self._epochs_seen: Dict[str, tuple] = {}  # name -> (stat, their epochs)
+        self._refreshed_at = 0.0  # when a missing week key last re-read config.enc
 
     # ------------------------------------------------------------ accounts
     @staticmethod
@@ -622,6 +659,7 @@ class Session:
         # anyone else -> {"pub", "sign_pub", "since"}, as their identity.json
         # first showed them: kept while their identity key stays the same
         config.setdefault("signing_seen", {})
+        config.setdefault("epochs", {})  # week -> our key for it (PAF-026)
 
     def _write_identity(self) -> None:
         identity = {
@@ -770,6 +808,7 @@ class Session:
             session._write_identity()
         if not migrated:
             session.announce_signing_key()
+        session.tend_epochs()
         if migrated:
             session.migrate()
         if method is None:
@@ -830,21 +869,24 @@ class Session:
             )
         return self._legacy
 
-    def save_config(self, rekey=None) -> None:
+    def save_config(self, change=None, after=None) -> None:
         """Write the config, merged first with what another device of this
         user saved since this one last read or wrote it (PAF-027), under a
-        lock so that two saves at once do not lose either. ``rekey``, if
-        given, is called between the merge and the write, to change the key
-        it is written with."""
+        lock so that two saves at once do not lose either. ``change``, if
+        given, is called between the merge and the write (to change the key
+        it is written with, or to add what must be made once for every
+        device); ``after``, once it is written, still under the lock."""
         path = self.shared.config_path(self.name)
         with self._config_lock():
             theirs = self._config_on_disk(path)
             if theirs is not None:
                 _assign(self.config, _merge_config(self._cfg_base, self.config, theirs))
-            if rekey is not None:
-                rekey()
+            if change is not None:
+                change()
             self._write_config(path)
             self._cfg_base = copy.deepcopy(self.config)
+            if after is not None:
+                after()
 
     @contextlib.contextmanager
     def _config_lock(self):
@@ -999,6 +1041,235 @@ class Session:
 
         self.save_config(rekey)
         audit.event("card_removed", self.name)
+
+    # ------------------------------------------- forward secrecy (PAF-026)
+    @property
+    def forward_secrecy(self) -> bool:
+        """Whether this user turned forward secrecy on."""
+        return self.config.get("fs") is True
+
+    def set_forward_secrecy(self, on: bool) -> None:
+        """Turn forward secrecy on or off. On, this user's week keys are
+        published, and a contact who has it on too gets forward-secret
+        messages. Off, they are no longer offered; the keys already made
+        stay until their time, to read what was sent with them."""
+        def change():
+            self.config["fs"] = on
+            if on:
+                self._top_up_epochs()
+
+        self.save_config(change, self._publish_epochs)
+        audit.event("forward_secrecy", self.name, state="on" if on else "off")
+
+    def _top_up_epochs(self) -> None:
+        now = _week()
+        for week in range(now, now + EPOCHS_AHEAD):
+            self.config["epochs"].setdefault(str(week), crypto.b64e(
+                crypto.private_key_bytes(crypto.generate_private_key())))
+
+    def _due_epochs(self, now: int) -> List[str]:
+        """Our week keys whose time is up."""
+        return [w for w in self.config["epochs"] if int(w) + 1 + EPOCHS_KEEP <= now]
+
+    def tend_epochs(self) -> None:
+        """Make the week keys still to be made, and delete those whose time
+        is up, once what they open is in the history. Every log-in does it."""
+        now = _week()
+        missing = self.forward_secrecy and any(
+            str(w) not in self.config["epochs"] for w in range(now, now + EPOCHS_AHEAD))
+        due = self._due_epochs(now)
+        if not (missing or due):
+            return
+        if due:
+            self._keep_history()
+
+        def change():
+            for week in self._due_epochs(now):
+                del self.config["epochs"][week]
+            if self.forward_secrecy:
+                self._top_up_epochs()
+
+        self.save_config(change, self._publish_epochs)
+        if due:
+            audit.event("epoch_keys_deleted", self.name, weeks=len(due))
+
+    def _publish_epochs(self) -> None:
+        """Write users/<name>/epochs.json: the public halves of the week
+        keys we hold, signed, to send with (none while forward secrecy is
+        off), and for a year those of the keys deleted, to read with."""
+        path = self.shared.epochs_path(self.name)
+        now = _week()
+        keys = {
+            w: crypto.b64e(crypto.public_key_bytes(
+                crypto.private_key_from_bytes(crypto.b64d(priv))))
+            for w, priv in self.config["epochs"].items()
+        }
+        old = self._read_epochs(self.name, path) or {"keys": {}, "retired": {}}
+        retired = {}
+        for week, pub in list(old["retired"].items()) + list(old["keys"].items()):
+            if str(week) not in self.config["epochs"] and week + RETIRED_KEEP >= now:
+                retired[str(week)] = crypto.b64e(pub)
+        if not self.forward_secrecy:
+            retired.update(keys)
+            keys = {}
+        doc = {"v": crypto.FORMAT, "name": self.name, "keys": keys, "retired": retired}
+        doc["sig"] = crypto.b64e(crypto.sign(self.sign_priv, _epochs_sig_data(doc)))
+        _atomic_write(path, json.dumps(doc).encode(), PUBLIC_FILE_MODE)
+
+    def _read_epochs(self, name: str, path: str) -> Optional[dict]:
+        """``name``'s epochs.json, its signature checked: {"keys": {week:
+        public key}, "retired": {...}}, or None."""
+        try:
+            with open(path, "rb") as fh:
+                doc = json.loads(fh.read())
+            if doc.get("name") != name:
+                return None
+            if not crypto.verify(self._signer(name)[0], _epochs_sig_data(doc),
+                                 crypto.b64d(doc["sig"])):
+                return None
+            out = {}
+            for part in ("keys", "retired"):
+                out[part] = {}
+                for week, pub in doc[part].items():
+                    raw = crypto.b64d(pub)
+                    if crypto.is_public_key(raw):
+                        out[part][int(week)] = raw
+            return out
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, StoreError):
+            return None
+
+    def _peer_epochs(self, name: str) -> Optional[dict]:
+        """A contact's epochs.json (:meth:`_read_epochs`), read again only
+        when it changes."""
+        path = self.shared.epochs_path(name)
+        try:
+            st = os.stat(path)
+        except OSError:
+            return None
+        seen = (st.st_mtime_ns, st.st_size, st.st_ino)
+        cached = self._epochs_seen.get(name)
+        if cached is None or cached[0] != seen:
+            cached = self._epochs_seen[name] = (seen, self._read_epochs(name, path))
+        return cached[1]
+
+    def forward_secret(self, name: str) -> bool:
+        """Whether a direct message to ``name`` would be forward secret:
+        both of us have it on."""
+        if not self.forward_secrecy:
+            return False
+        theirs = self._peer_epochs(name)
+        return bool(theirs and theirs["keys"])
+
+    def _epoch_priv(self, week: int):
+        """Our key for ``week``, or None. One that is missing may have been
+        made by another device, or be due: config.enc is merged in again
+        (and the keys topped up), at most once a minute."""
+        raw = self.config["epochs"].get(str(week))
+        if raw is None and _clock() - self._refreshed_at >= REFRESH_SECONDS:
+            self._refreshed_at = _clock()
+            if self.forward_secrecy:
+                self.save_config(self._top_up_epochs, self._publish_epochs)
+            else:
+                self.save_config()
+            raw = self.config["epochs"].get(str(week))
+        return None if raw is None else crypto.private_key_from_bytes(crypto.b64d(raw))
+
+    def _fs_send(self, target: str, pair: bytes) -> Optional[Tuple[list, bytes]]:
+        """([our week, their week], key) for a forward-secret message to
+        ``target``, or None if one of us does not have it on."""
+        if not self.forward_secrecy:
+            return None
+        theirs = self._peer_epochs(target)
+        if not theirs or not theirs["keys"]:
+            return None
+        now = _week()
+        mine = self._epoch_priv(now)
+        if mine is None:
+            return None
+        keys = theirs["keys"]
+        earlier = [w for w in keys if w <= now]
+        week = max(earlier) if earlier else min(keys)
+        return [now, week], crypto.epoch_message_key(pair, mine, keys[week])
+
+    def _fs_open(self, target: str, pair: bytes, wrapper: dict, blob: bytes,
+                 aad: bytes) -> bytes:
+        """Decrypt a forward-secret message: with our key for one of its
+        weeks and the contact's public key for the other."""
+        sent, recv = (int(w) for w in wrapper["weeks"])
+        theirs = self._peer_epochs(target) or {"keys": {}, "retired": {}}
+        for own, other in {(recv, sent), (sent, recv)}:
+            pub = theirs["keys"].get(other) or theirs["retired"].get(other)
+            priv = self._epoch_priv(own) if pub is not None else None
+            if priv is not None:
+                try:
+                    return crypto.sym_decrypt(
+                        crypto.epoch_message_key(pair, priv, pub), blob, aad)
+                except crypto.DecryptError:
+                    continue
+        raise crypto.DecryptError("no week key opens it")
+
+    # The history (PAF-026): a copy of every forward-secret message this
+    # user has read or sent, in users/<name>/history/<tag>/, encrypted with
+    # a key that is kept in config.enc and never deleted, so that deleting
+    # the week keys does not delete the user's own history. <tag> names the
+    # chat to no one else.
+    def _history_key(self, make: bool) -> Optional[bytes]:
+        if "history_key" not in self.config:
+            if not make:
+                return None
+            self.save_config(lambda: self.config.setdefault(
+                "history_key", crypto.b64e(crypto.new_symmetric_key())))
+        return crypto.b64d(self.config["history_key"])
+
+    def _history_place(self, target: str, make: bool) -> Optional[Tuple[str, bytes, bytes]]:
+        key = self._history_key(make)
+        if key is None:
+            return None
+        tag = crypto.hkdf(key, b"paf-history|dm|" + target.encode()).hex()[:32]
+        return (os.path.join(self.shared.history_dir(self.name), tag), key,
+                b"paf-history|" + tag.encode() + b"|")
+
+    def _keep(self, target: str, fname: str, msg: dict) -> None:
+        """Copy a forward-secret message into the history."""
+        directory, key, aad = self._history_place(target, True)
+        path = os.path.join(directory, fname)
+        if os.path.exists(path):
+            return
+        _make_dir(self.shared.history_dir(self.name), PRIVATE_DIR_MODE)
+        _make_dir(directory, PRIVATE_DIR_MODE)
+        blob = crypto.sym_encrypt(key, json.dumps(msg).encode(), aad + fname.encode())
+        _atomic_write(path, _wrap("blob", blob), PRIVATE_FILE_MODE)
+
+    def _history_names(self, target: str) -> List[str]:
+        place = self._history_place(target, False)
+        if place is None:
+            return []
+        try:
+            return [f for f in os.listdir(place[0]) if f.endswith(".json")]
+        except OSError:
+            return []
+
+    def _history_msg(self, target: str, fname: str) -> Optional[dict]:
+        """A message from the history (which exists: it lists ``fname``)."""
+        directory, key, aad = self._history_place(target, True)
+        try:
+            with open(os.path.join(directory, fname), "rb") as fh:
+                wrapper = json.loads(fh.read())
+            msg = json.loads(crypto.sym_decrypt(
+                key, crypto.b64d(wrapper["blob"]), aad + fname.encode()))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError,
+                crypto.DecryptError):
+            return None
+        return msg if isinstance(msg, dict) and "text" in msg else None
+
+    def _keep_history(self) -> None:
+        """Read every chat, which copies its forward-secret messages into
+        the history, before week keys are deleted."""
+        for target in sorted(self.config["contacts"]):
+            try:
+                self.load_messages("dm", target, self.list_message_files("dm", target))
+            except StoreError:
+                continue
 
     # --------------------------------------------------------- peer keys
     def _identity_pub(self, name: str) -> bytes:
@@ -2451,14 +2722,20 @@ class Session:
         msg = {"from": self.name, "ts": time.time(), "text": text}
         sig = crypto.sign(self.sign_priv, _message_sig_data(aad, fname, msg))
         msg["sig"] = crypto.b64e(sig)
-        blob = crypto.sym_encrypt(key, json.dumps(msg).encode(), aad)
-        _atomic_write(
-            os.path.join(directory, fname), _wrap("blob", blob), PUBLIC_FILE_MODE
-        )
+        fs = self._fs_send(target, key) if kind == "dm" else None
+        if fs is None:
+            data = _wrap("blob", crypto.sym_encrypt(key, json.dumps(msg).encode(), aad))
+        else:
+            weeks, fs_key = fs
+            # our copy first: once our week key is gone, it is the only one
+            self._keep(target, fname, msg)
+            data = json.dumps({"v": FS_FORMAT, "weeks": weeks, "blob": crypto.b64e(
+                crypto.sym_encrypt(fs_key, json.dumps(msg).encode(), aad))}).encode()
+        _atomic_write(os.path.join(directory, fname), data, PUBLIC_FILE_MODE)
         return dict(msg, auth="signed")
 
     def list_message_files(self, kind: str, target: str) -> List[str]:
-        names = set()
+        names = set(self._history_names(target)) if kind == "dm" else set()
         for directory in self._message_dirs(kind, target):
             try:
                 names.update(f for f in os.listdir(directory) if f.endswith(".json"))
@@ -2492,7 +2769,12 @@ class Session:
         legacy_key = None
         pubs: Dict[str, Optional[bytes]] = {}
         out: Dict[str, dict] = {}
+        kept_names = set(self._history_names(target)) if kind == "dm" else set()
         for fname in filenames:
+            kept = self._history_msg(target, fname) if fname in kept_names else None
+            if kept is not None:
+                out[fname] = self._vet_message(kind, target, aad, fname, kept, pubs)
+                continue
             path = self._message_path(dirs, fname)
             try:
                 with open(path, "rb") as fh:
@@ -2501,6 +2783,8 @@ class Session:
                 blob = crypto.b64d(wrapper["blob"])
                 if version == crypto.FORMAT and keys:
                     plain = _open_any(keys, blob, aad)
+                elif version == FS_FORMAT and kind == "dm" and key is not None:
+                    plain = self._fs_open(target, key, wrapper, blob, aad)
                 elif version is None:
                     if legacy_key is None:
                         legacy_key = self._legacy_key(kind, target)
@@ -2514,6 +2798,8 @@ class Session:
                 msg = json.loads(plain)
                 if isinstance(msg, dict) and "text" in msg:
                     out[fname] = self._vet_message(kind, target, aad, fname, msg, pubs)
+                    if version == FS_FORMAT and out[fname]["auth"] == "signed":
+                        self._keep(target, fname, msg)
                     if (
                         version is None
                         and key is not None
