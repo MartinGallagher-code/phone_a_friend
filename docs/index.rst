@@ -75,6 +75,7 @@ Contents
 
    installation
    administration
+   scale
    stig
    usage
    security

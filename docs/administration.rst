@@ -103,8 +103,10 @@ history can read it.
 On NFS
 ~~~~~~
 
-Not tested for this guide; PAF-035 is to measure paf on NFS. What paf needs
-from it:
+Not tested for this guide: the host it was written on has no NFS client.
+:doc:`scale` gives what each client asks of the filesystem, the mount
+options that matter, and how to measure it on your NFS. What paf needs from
+it:
 
 * **Each user's own UID on every client**, the same on all of them: Kerberos
   (``sec=krb5p``, which also encrypts the traffic) with ``idmapd``, or
@@ -113,9 +115,12 @@ from it:
 * ``root_squash`` (the default) is fine, but then root on a client is not
   root on the directory: run the procedures below as root on the server, or
   as the directory's owner.
-* paf makes each file under a new name and renames it into place, and takes
-  no locks, so NFS's close-to-open consistency is enough. Attribute caching
-  delays what other clients see by a few seconds (:doc:`storage`).
+* paf makes each file under a new name and renames it into place, so NFS's
+  close-to-open consistency is enough. Attribute caching delays what other
+  clients see, by up to ``acdirmax`` (:doc:`scale`).
+* The one lock is each user's ``config.lock``, taken while ``config.enc`` is
+  saved, so that one user's devices on different hosts do not save at once.
+  Keep NFS locking on: no ``nolock``, no ``local_lock=flock`` or ``all``.
 
 Back up and restore
 -------------------
