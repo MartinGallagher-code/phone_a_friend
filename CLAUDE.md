@@ -22,6 +22,13 @@ encryption. It is on PyPI as `phoneafriend` (no separators), the command is
 - `phone_a_friend/tui.py`: the curses TUI. `phone_a_friend/__main__.py`: the
   `paf` command and its subcommands.
 
+`tools/rpm.sh` builds the RPMs for EL8 and EL9 from
+`packaging/phoneafriend.spec.in`, and the spec's `%build` writes `man paf`
+with `tools/make_man.py` from `build_parser()` (PAF-035): a new subcommand
+or `PAF_*` variable needs nothing more than its help text, and
+`make_man.ENVIRONMENT` for a variable. On EL8 the RPM runs on `python39`,
+whose `python39-cryptography` 3.3.1 sets the `cryptography>=3.3` floor.
+
 `tools/build_pyz.py` builds `paf.pyz`, the single-file zipapp (PAF-007);
 `tools/pyz_main.py` is its root `__main__.py` and must stay parseable by
 Python 3.6, so it can tell an old host what is missing.

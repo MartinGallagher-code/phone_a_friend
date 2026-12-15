@@ -171,6 +171,42 @@ jobs:
       - name: Harden with the STIG profile, then three users chat
         run: bash tools/stig_smoke.sh pyz/paf.pyz
 
+  rpm:
+    # The RPM (PAF-035), built on the release it is for: its %check runs the
+    # whole suite against that release's own cryptography (3.3.1 from the
+    # python39 stream on EL8, 36 on EL9), then dnf installs it and two users
+    # chat with the installed paf, in and out of FIPS mode.
+    name: rpm (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Rocky Linux 8
+            image: quay.io/rockylinux/rockylinux:8
+            python: python39
+            tag: el8
+          - name: Rocky Linux 9
+            image: quay.io/rockylinux/rockylinux:9
+            python: python3
+            tag: el9
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the source and noarch RPMs
+        run: |
+          dnf -y -q install rpm-build tar ${{ matrix.python }}-devel ${{ matrix.python }}-cryptography
+          bash tools/rpm.sh rpm out
+      - name: Install it with dnf, then two users chat
+        run: |
+          dnf -y -q remove rpm-build ${{ matrix.python }}-devel
+          bash tools/rpm_smoke.sh out/phoneafriend-*.noarch.rpm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rpm-${{ matrix.tag }}
+          path: out/*.rpm
+          retention-days: 7
+
   version:
     name: version
     runs-on: ubuntu-latest

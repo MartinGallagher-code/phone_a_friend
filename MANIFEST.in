@@ -8,6 +8,7 @@
 # package only (`packages` in pyproject.toml). CI's build job checks the
 # sdist with `tools/check_release.py sdist`.
 include CHANGELOG.md REUSE.toml SECURITY.md
+include packaging/*.spec.in .copr/Makefile
 recursive-include LICENSES *
 include tests/*.py tests/*.sh
 recursive-include tools *.py *.sh

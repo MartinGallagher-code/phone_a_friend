@@ -368,7 +368,9 @@ def cmd_status(args) -> None:
             print(f"  {p['type']} -> {p['to']}")
 
 
-def main(argv=None) -> None:
+def build_parser() -> argparse.ArgumentParser:
+    """The ``paf`` command line; ``tools/make_man.py`` writes the man page
+    from it."""
     parser = argparse.ArgumentParser(
         prog="paf",
         description="phone_a_friend - encrypted chat over a shared directory",
@@ -438,8 +440,11 @@ def main(argv=None) -> None:
     sub.add_parser(
         "migrate", help="re-encrypt your 0.x messages with the FIPS algorithms"
     )
+    return parser
 
-    args = parser.parse_args(argv)
+
+def main(argv=None) -> None:
+    args = build_parser().parse_args(argv)
 
     handlers = {
         None: cmd_tui,

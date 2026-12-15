@@ -11,6 +11,37 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.7.0 — 2026-12-15
+
+paf as an RPM for Enterprise Linux 8 and 9, with a man page (PAF-035).
+
+### Added
+
+- **RPMs.** `tools/rpm.sh rpm OUTDIR` builds a source RPM and a noarch RPM
+  from a checkout, on EL8 or EL9, from `packaging/phoneafriend.spec.in`
+  (the version and date come from `__version__` and this file, so the spec
+  holds neither). The RPM installs `/usr/bin/paf`, the package and its
+  metadata, and `man paf`, and depends on the distribution's own
+  `cryptography`: `python3-cryptography` on EL9, and on EL8, whose
+  `python3` is 3.6, the `python39` stream's `python39-cryptography`. Its
+  `%check` runs the whole suite against that package.
+- **`man paf`**, written at build time by `tools/make_man.py` from paf's own
+  parser, so it names every command and option `paf --help` does, and every
+  `PAF_*` variable the code reads (`tests/test_man.py` checks).
+- **CI's rpm job** builds the RPMs on Rocky Linux 8 and 9, installs each
+  with dnf, and has two users chat with the installed `paf`, with OpenSSL in
+  FIPS mode and out (`tools/rpm_smoke.sh`).
+- **`.copr/Makefile`**, so COPR can build the RPMs from the repository; the
+  README's *Building the RPMs on COPR* says how to set the project up. No
+  COPR project is published yet.
+
+### Changed
+
+- **`cryptography` 3.3 or newer**, not 3.4: EL8's `python39-cryptography`
+  is 3.3.1, and the whole suite passes on it.
+- The command line is built by `build_parser()` in `__main__.py`, which
+  `main()` and the man page both use.
+
 ## 2.6.8 — 2026-12-15
 
 A poll's cost no longer grows with the number of users in the shared
