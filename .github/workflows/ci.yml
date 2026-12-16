@@ -250,6 +250,30 @@ jobs:
       - name: REUSE compliance check
         uses: fsfe/reuse-action@v5
 
+  scan:
+    # PAF-049 (SSDF PW.7 and RV.1; SP 800-53 RA-5 and SA-11): bandit over
+    # the package, each finding fixed or justified inline with # nosec, and
+    # pip-audit over exactly what `pip install '.[card]'` installs, pinned,
+    # failing on any known vulnerability. CodeQL runs in codeql.yml.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Static analysis (bandit)
+        run: |
+          pip install bandit
+          bandit -r phone_a_friend
+      - name: Known vulnerabilities in the dependencies (pip-audit)
+        run: |
+          python -m venv /tmp/deps
+          /tmp/deps/bin/pip install '.[card]'
+          /tmp/deps/bin/pip freeze --exclude-editable | grep -iv '^phoneafriend' > /tmp/deps.txt
+          cat /tmp/deps.txt
+          pip install pip-audit
+          pip-audit -r /tmp/deps.txt --no-deps --disable-pip --progress-spinner off
+
   build:
     runs-on: ubuntu-latest
     steps:

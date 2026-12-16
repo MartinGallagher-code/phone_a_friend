@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Martin J. Gallagher
+
+# PAF-049: weekly pull requests for new versions of what paf and its
+# workflows depend on. Each still has to pass CI, and bump the version, to
+# be merged (CLAUDE.md, Every change moves the version).
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

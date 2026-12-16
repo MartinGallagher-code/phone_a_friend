@@ -47,7 +47,8 @@ EVENTS = {
     "site's PKI check (PAF_CARD_TRUST), before its key was first used",
     "card_certificate_refused": "a smart card was refused: its certificate "
     "failed the site's PKI check (missing, untrusted, expired or revoked)",
-    "passphrase_changed": "the user changed the passphrase that locks their "
+    # bandit B105 reads this description as a password; it is not one
+    "passphrase_changed": "the user changed the passphrase that locks their "  # nosec B105
     "account",
     "identity_on_card": "the user made a key on their smart card their "
     "identity key (key); contacts see a key change",
