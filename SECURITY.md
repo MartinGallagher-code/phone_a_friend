@@ -46,10 +46,10 @@ Fixes go into a new release of the newest minor version, and only there.
 
 | Version | Supported |
 | --- | --- |
-| 2.1.x (newest) | yes |
-| older than 2.1 | no: upgrade to the newest 2.1 release |
+| the newest minor release on PyPI | yes |
+| anything older | no: upgrade to the newest release |
 
-Every 2.1 release can read shared directories and `config.enc` files that
+Every 2.x release can read shared directories and `config.enc` files that
 earlier versions wrote, so upgrading does not cost you any data.
 
 ## Scope

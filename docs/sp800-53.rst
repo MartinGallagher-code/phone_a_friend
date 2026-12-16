@@ -6,9 +6,9 @@ NIST SP 800-53 control mapping
 
 An agency that runs paf needs an Authority to Operate, and its System
 Security Plan has to say how each control is met. This page maps the
-controls of NIST SP 800-53 Rev. 5 that paf touches, in six families (AC,
-AU, CM, IA, SC and SI), to what paf does, so that the text can be lifted
-into an SSP. It describes paf 2.14. It is not an assessment: the agency's
+controls of NIST SP 800-53 Rev. 5 that paf touches, in eight families
+(AC, AU, CM, IA, RA, SA, SC and SI), to what paf does, so that the text can be lifted
+into an SSP. It describes paf 2.14.1. It is not an assessment: the agency's
 assessor decides what is satisfied, and the controls not listed here are
 the host's and the agency's alone.
 
@@ -264,6 +264,36 @@ Identification and authentication (IA)
      - host
      - Anyone with a Unix account and access to the directory can
        register; who gets that is the host's.
+
+Risk assessment (RA) and system and services acquisition (SA)
+-------------------------------------------------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 12 14 74
+
+   * - Control
+     - Who
+     - How
+   * - RA-5 Vulnerability monitoring and scanning
+     - paf and host
+     - From 2.14.1 every pull request and every push to ``main`` runs
+       CodeQL's ``security-extended`` queries over the package and the
+       workflows (``.github/workflows/codeql.yml``, and weekly as well),
+       bandit over the package, and pip-audit over exactly the dependencies
+       ``pip install 'phoneafriend[card]'`` installs, failing on any known
+       vulnerability (CI's ``scan`` job). Dependabot proposes updates
+       weekly (``.github/dependabot.yml``). Scanning the hosts paf runs on
+       is the host's (PAF-049).
+   * - SA-11 Developer testing and evaluation
+     - paf
+     - Each change runs the whole suite with 100% line coverage on Python
+       3.9, 3.11 and 3.13, again with OpenSSL in FIPS mode, in the RPM on
+       EL8, EL9 and EL10, on a STIG-hardened host, and as an end-to-end chat
+       whose messages must not appear in the clear; plus the static analysis
+       and dependency scan of RA-5. The release itself is the ``ci.yml``
+       that passed (``publish.yml``). Independent review of each change by a
+       second person is not done (:doc:`ssdf`).
 
 System and communications protection (SC)
 -----------------------------------------

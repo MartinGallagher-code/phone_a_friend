@@ -11,6 +11,29 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.14.1 — 2026-12-16
+
+### Added
+
+- Vulnerability scanning in CI (PAF-049; SSDF PW.7 and RV.1, SP 800-53
+  RA-5 and SA-11). CodeQL's `security-extended` queries run over the
+  package and the workflows on every pull request, on `main` and weekly
+  (`.github/workflows/codeql.yml`). CI's new `scan` job runs bandit over
+  the package and pip-audit over exactly what `pip install
+  'phoneafriend[card]'` installs, failing on any known vulnerability.
+  Dependabot proposes pip and Actions updates weekly. bandit's two Low
+  findings, an audit event's description and a type-narrowing assert, are
+  justified inline.
+- `docs/ssdf.rst`, the NIST SP 800-218 self-assessment behind CISA's
+  Secure Software Development Attestation Form (PAF-050): each practice,
+  its evidence, and where paf falls short, including that no second person
+  reviews a change. It signs nothing; the producer does.
+
+### Changed
+
+- The SP 800-53 mapping gains RA-5 and SA-11. `SECURITY.md` names the
+  newest minor release on PyPI as supported, not 2.1.x.
+
 ## 2.14.0 — 2026-12-16
 
 ### Added

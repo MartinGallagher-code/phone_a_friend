@@ -1090,7 +1090,9 @@ class App:
             self.status = f"error: {exc}"
 
     def _send(self) -> None:
-        assert self.active is not None
+        # only called with a chat open: the assert narrows the type, and
+        # under -O the unpacking below still fails loudly (bandit B101)
+        assert self.active is not None  # nosec B101
         kind, target = self.active
         text = self.input.strip()
         try:

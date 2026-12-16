@@ -176,6 +176,8 @@ USERS                 │ 09:01 bob: the noodle place on fifth
   [NIST SP 800-53 control mapping](https://phone-a-friend.readthedocs.io/en/latest/sp800-53.html)
   says, control by control, what paf meets, what the host must, and what is
   not met yet, for a System Security Plan. The
+  [secure software development self-assessment](https://phone-a-friend.readthedocs.io/en/latest/ssdf.html)
+  maps NIST SP 800-218 to the project, for CISA's attestation form. The
   [administrator's guide](https://phone-a-friend.readthedocs.io/en/latest/administration.html)
   says how to set up the shared directory, back it up, upgrade, and what to
   do when someone leaves or a key is compromised;
