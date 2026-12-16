@@ -8,7 +8,7 @@ An agency that runs paf needs an Authority to Operate, and its System
 Security Plan has to say how each control is met. This page maps the
 controls of NIST SP 800-53 Rev. 5 that paf touches, in six families (AC,
 AU, CM, IA, SC and SI), to what paf does, so that the text can be lifted
-into an SSP. It describes paf 2.5. It is not an assessment: the agency's
+into an SSP. It describes paf 2.13. It is not an assessment: the agency's
 assessor decides what is satisfied, and the controls not listed here are
 the host's and the agency's alone.
 
@@ -176,9 +176,13 @@ Configuration management (CM)
      - No server, no listener, no network access, no plug-ins; one
        dependency, ``cryptography``.
    * - CM-8 System component inventory
-     - not met
-     - Releases list their one dependency in ``pyproject.toml``, but carry
-       no SBOM yet: PAF-031.
+     - paf and host
+     - From 2.6.5, each release published through ``publish.yml`` carries
+       a CycloneDX 1.5 SBOM, ``phoneafriend-X.Y.Z.cdx.json``, of the sdist,
+       the wheel and ``paf.pyz``, attached to the GitHub release and
+       attested through Sigstore (PAF-031). Keeping the inventory of
+       what is installed where is the host's. Releases published before
+       2.6.5, PyPI's 2.1.2 among them, carry none.
    * - CM-11 User-installed software
      - host
      - paf installs as a Python package or a single file, ``paf.pyz``, which
@@ -186,10 +190,15 @@ Configuration management (CM)
        installs it centrally (an RPM is PAF-035) and controls what users
        may run.
    * - CM-14 Signed components
-     - not met
-     - Releases are uploaded to PyPI through trusted publishing from a
-       GitHub workflow, but the files are not signed and carry no build
-       provenance yet: PAF-031.
+     - paf and host
+     - From 2.6.5, the sdist, the wheel and ``paf.pyz`` of each release
+       carry build-provenance and SBOM attestations signed through
+       Sigstore with ``publish.yml``'s own identity, and are uploaded to
+       PyPI through trusted publishing (PAF-031). A site checks a file
+       with ``gh attestation verify FILE --repo
+       MartinGallagher-code/phone_a_friend`` before installing it;
+       refusing what fails is the host's. Releases published before
+       2.6.5 are not attested.
 
 Identification and authentication (IA)
 --------------------------------------
@@ -300,7 +309,9 @@ System and communications protection (SC)
    * - SC-17 Public key infrastructure certificates
      - not met
      - paf uses no certificates and no CA. Keys are taken on first use and
-       verified by safety numbers; binding them to agency PKI is PAF-022.
+       verified by safety numbers. A smart card's key is used as the card
+       holds it (PAF-022), but its certificate is not checked against
+       agency PKI: no ticket yet.
    * - SC-23 Session authenticity
      - paf
      - Each message is signed by its sender, over its conversation, file
@@ -335,7 +346,8 @@ System and information integrity (SI)
      - paf; not met in part
      - Information: every encrypted file is authenticated, and a file that
        fails is ignored; signed messages and replies are checked. Software:
-       release files are not yet signed (PAF-031).
+       from 2.6.5, release files carry Sigstore-signed provenance
+       (CM-14, PAF-031); releases before that do not.
    * - SI-10 Information input validation
      - paf
      - Every invite and reply is checked for its fields' types, its sender
@@ -363,6 +375,8 @@ every user; syslog's protection, retention and review; a log-in banner, and a
 ``banner.json`` with the directory's marking where it holds CUI; a
 screen or session lock; and a rule against ``--passphrase`` and
 ``$PAF_PASSPHRASE``, or a smart card on every account (``paf card add``,
-from 2.9.0). Not met today, with the ticket for each: checking a card
-key's certificate against agency PKI (PAF-022), lockout (AC-7), an SBOM and
-signed releases (PAF-031), and records retention (PAF-021).
+from 2.9.0). Not met today: checking a card key's certificate against
+agency PKI (SC-17), lockout (AC-7, by design), and records retention
+(SI-12; the archive is designed, PAF-021, but not built). A site also
+checks each release's attestations before installing it (CM-14); PyPI's
+2.1.2 predates them, so it needs a release from 2.6.5 on.
