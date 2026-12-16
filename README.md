@@ -440,6 +440,12 @@ card's key your identity key, so it never leaves the card; contacts see a
 key change and verify you again. If that card is lost,
 `paf --recovery card new-identity` gives the account a new key.
 
+From 2.14.0 a site can have paf check each card's certificate against
+the agency's PKI before using its key: `PAF_CARD_TRUST` names a PEM file
+of the agency's CAs, and `PAF_CARD_CRL` a file or directory of their CRLs.
+A card whose certificate does not chain to those CAs, has expired or is
+revoked is refused. paf fetches nothing itself.
+
 Upgrade every device you log in from to 2.9.0 first (2.12.0 for
 `card identity`). The
 [smart card page](https://phone-a-friend.readthedocs.io/en/latest/smartcard.html)

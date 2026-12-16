@@ -43,6 +43,10 @@ EVENTS = {
     "card_added": "the user locked their account with a smart card key, "
     "with or without a recovery passphrase",
     "card_removed": "the user went back to a passphrase from a smart card",
+    "card_certificate_checked": "a smart card's certificate passed the "
+    "site's PKI check (PAF_CARD_TRUST), before its key was first used",
+    "card_certificate_refused": "a smart card was refused: its certificate "
+    "failed the site's PKI check (missing, untrusted, expired or revoked)",
     "passphrase_changed": "the user changed the passphrase that locks their "
     "account",
     "identity_on_card": "the user made a key on their smart card their "

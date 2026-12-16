@@ -21,7 +21,9 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.dirname(__file__))
 
+from cryptography import x509  # noqa: E402
 from cryptography.hazmat.primitives import serialization  # noqa: E402
 from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa  # noqa: E402
 
@@ -602,6 +604,84 @@ class SoftHsmTest(unittest.TestCase):
                       error(L.CKR_PIN_INCORRECT, L.CKF_USER_PIN_LOCKED))
         self.assertIn("PIN is locked", error(L.CKR_PIN_LOCKED))
         self.assertIn("refused the PIN", error(L.CKR_DEVICE_ERROR))
+
+    def write_certificate(self, key_id, cert_der):
+        """Put a certificate for key ``key_id`` on the SoftHSM token, as a
+        PIV card holds one beside each key; removed after the test."""
+        lib = PyKCS11.PyKCS11Lib()
+        lib.load(SOFTHSM)
+        slot = self.key(key_id).slot
+        s = lib.openSession(slot, L.CKF_SERIAL_SESSION | L.CKF_RW_SESSION)
+        try:
+            s.login(PIN)
+        except PyKCS11.PyKCS11Error:
+            pass  # logged in already, through self.card
+        obj = s.createObject([
+            (L.CKA_CLASS, L.CKO_CERTIFICATE), (L.CKA_CERTIFICATE_TYPE, L.CKC_X_509),
+            (L.CKA_TOKEN, True), (L.CKA_ID, key_id), (L.CKA_VALUE, cert_der),
+            (L.CKA_SUBJECT, x509.load_der_x509_certificate(cert_der).subject
+             .public_bytes()),
+            (L.CKA_LABEL, "Certificate for Key Management")])
+
+        def remove():
+            s.destroyObject(obj)
+            s.closeSession()
+        self.addCleanup(remove)
+
+    def test_certificate_checked_against_agency_pki(self):
+        """PAF-048: with PAF_CARD_TRUST, a key is used only once its card
+        certificate passes; refused and passed checks are audited."""
+        import pki_util
+        test_pki = pki_util.Pki()
+        key = self.key(b"\x05")
+        leaf = test_pki.leaf(serialization.load_der_public_key(key.spki))
+        self.assertIsNone(self.card.certificate(key))
+        self.write_certificate(b"\x05", pki_util.der(leaf))
+        self.assertEqual(self.card.certificate(key), pki_util.der(leaf))
+
+        trust = os.path.join(self.tmp, "trust.pem")
+        with open(trust, "wb") as f:
+            f.write(test_pki.pem())
+        other = os.path.join(self.tmp, "other.pem")
+        with open(other, "wb") as f:
+            f.write(pki_util.Pki().pem())
+        log = os.path.join(self.tmp, "audit.log")
+        spec = crypto.card_wrap(key.spki, b"d" * 32)
+        spec["pub"] = crypto.b64e(key.spki)
+
+        with mock.patch.dict(os.environ, {"PAF_CARD_TRUST": other, "PAF_AUDIT": "file:" + log}):
+            with self.assertRaisesRegex(CardError, "card is refused: .*not issued by a CA"):
+                self.card.unwrap(spec)
+            self.assertEqual(self.pins, [])  # refused before the PIN is asked
+        with mock.patch.dict(os.environ, {"PAF_CARD_TRUST": trust, "PAF_AUDIT": "file:" + log}):
+            self.assertEqual(self.card.unwrap(spec), b"d" * 32)
+            self.assertEqual(self.card.unwrap(spec), b"d" * 32)  # checked once
+        audit._handler()  # close the log file
+        with open(log) as f:
+            lines = f.read().splitlines()
+        self.assertEqual(len(lines), 2, lines)
+        self.assertIn("event=card_certificate_refused", lines[0])
+        self.assertIn("key=05", lines[0])
+        self.assertIn("event=card_certificate_checked", lines[1])
+        self.assertIn('subject="CN=SMITH.JOHN.1234567890"', lines[1])
+
+        # a key with no certificate on the card is refused
+        rsa_key = self.key(b"\x03")
+        rsa_spec = crypto.card_wrap(rsa_key.spki, b"d" * 32, "sha1")
+        rsa_spec["pub"] = crypto.b64e(rsa_key.spki)
+        with mock.patch.dict(os.environ, {"PAF_CARD_TRUST": trust, "PAF_AUDIT": "off"}):
+            with self.assertRaisesRegex(CardError, "holds no certificate"):
+                self.card.unwrap(rsa_spec)
+        audit._handler()
+
+    def test_certificate_cannot_be_read(self):
+        err = PyKCS11.PyKCS11Error(L.CKR_DEVICE_ERROR)
+        key = self.key(b"\x05")
+        with mock.patch.object(self.card._lib, "openSession") as opened:
+            opened.return_value.findObjects.side_effect = err
+            with self.assertRaisesRegex(CardError, "could not read the card's certificate"):
+                self.card.certificate(key)
+            opened.return_value.closeSession.assert_called_once()
 
     def test_close_ignores_errors(self):
         bad = mock.Mock()

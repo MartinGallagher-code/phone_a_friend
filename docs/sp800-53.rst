@@ -8,7 +8,7 @@ An agency that runs paf needs an Authority to Operate, and its System
 Security Plan has to say how each control is met. This page maps the
 controls of NIST SP 800-53 Rev. 5 that paf touches, in six families (AC,
 AU, CM, IA, SC and SI), to what paf does, so that the text can be lifted
-into an SSP. It describes paf 2.13. It is not an assessment: the agency's
+into an SSP. It describes paf 2.14. It is not an assessment: the agency's
 assessor decides what is satisfied, and the controls not listed here are
 the host's and the agency's alone.
 
@@ -250,7 +250,11 @@ Identification and authentication (IA)
        are made at random by OpenSSL and kept encrypted in ``config.enc``.
        A contact's key is pinned at first use and checked by comparing
        safety numbers (``/verify``); a changed key is never taken without
-       that check (:doc:`security`, *Verifying a contact*).
+       that check (:doc:`security`, *Verifying a contact*). For a smart
+       card, from 2.14.0 with ``PAF_CARD_TRUST``, paf validates the card
+       certificate's path to a trust anchor the site names, checks its
+       validity period and, with ``PAF_CARD_CRL``, its revocation, and maps
+       it to the key before using the key (SC-17, PAF-048).
    * - IA-7 Cryptographic module authentication
      - host
      - paf does not authenticate to the cryptographic module; it uses the
@@ -307,11 +311,15 @@ System and communications protection (SC)
        (:doc:`security`, *The FIPS boundary* and *What paf claims*).
        ``PAF_FIPS_REQUIRED=1`` makes paf refuse to run outside FIPS mode.
    * - SC-17 Public key infrastructure certificates
-     - not met
-     - paf uses no certificates and no CA. Keys are taken on first use and
-       verified by safety numbers. A smart card's key is used as the card
-       holds it (PAF-022), but its certificate is not checked against
-       agency PKI: no ticket yet.
+     - paf and host
+     - Users' keys carry no certificates: they are taken on first use and
+       verified by safety numbers. A smart card's own certificate is
+       checked against agency PKI from 2.14.0 where the site sets
+       ``PAF_CARD_TRUST`` (its CAs) and ``PAF_CARD_CRL`` (their CRLs):
+       the certificate must carry the card's key, chain to a root the
+       site trusts, be unexpired and, with CRLs, unrevoked, before the key
+       is used (:doc:`smartcard`, PAF-048). paf fetches no CRLs: keeping
+       them current is the host's.
    * - SC-23 Session authenticity
      - paf
      - Each message is signed by its sender, over its conversation, file
@@ -375,8 +383,9 @@ every user; syslog's protection, retention and review; a log-in banner, and a
 ``banner.json`` with the directory's marking where it holds CUI; a
 screen or session lock; and a rule against ``--passphrase`` and
 ``$PAF_PASSPHRASE``, or a smart card on every account (``paf card add``,
-from 2.9.0). Not met today: checking a card key's certificate against
-agency PKI (SC-17), lockout (AC-7, by design), and records retention
-(SI-12; the archive is designed, PAF-021, but not built). A site also
+from 2.9.0), with ``PAF_CARD_TRUST`` and current CRLs in
+``PAF_CARD_CRL`` (SC-17, from 2.14.0). Not met today: lockout (AC-7, by
+design), and records retention (SI-12; the archive is designed, PAF-021,
+but not built). A site also
 checks each release's attestations before installing it (CM-14); PyPI's
 2.1.2 predates them, so it needs a release from 2.6.5 on.
