@@ -11,6 +11,17 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.13.2 — 2026-12-16
+
+### Changed
+
+- The SP 800-53 mapping (`docs/sp800-53.rst`) describes 2.13, not 2.5
+  (PAF-047). CM-8, CM-14 and SI-7 say what 2.6.5's release attestations
+  do (a CycloneDX SBOM and Sigstore-signed provenance, PAF-031), and that
+  releases before 2.6.5, PyPI's 2.1.2 among them, carry none. SC-17 and
+  the closing list no longer give PAF-022 as the home of checking a card's
+  certificate against agency PKI, which it did not build.
+
 ## 2.13.1 — 2026-12-15
 
 ### Changed
