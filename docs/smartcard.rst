@@ -52,6 +52,40 @@ the card as ``login`` with ``method=card`` (``method=recovery`` for the
 recovery passphrase), and a wrong PIN as ``login_failed``.
 
 
+Checking the card's certificate
+-------------------------------
+
+A card's key alone says nothing about who issued the card, or whether it
+has since been revoked. From 2.14.0 a site can make paf check the
+certificate the card holds beside the key (PAF-048), with two settings,
+set for every user (in ``/etc/profile.d``, say):
+
+* ``PAF_CARD_TRUST`` names a PEM file of the agency's CA certificates: its
+  roots and the CAs that issue its cards. A card key is then used only if
+  the card holds a certificate for it (the one with the key's id, as PIV
+  cards do) that carries that key, chains through CAs in the file to a
+  self-signed root in it, and, like every certificate on the way, is
+  within its validity period.
+* ``PAF_CARD_CRL`` names a CRL file, or a directory of them, PEM or DER.
+  With it, every certificate on the way but the root needs a current CRL
+  from its issuer, signed by it, that does not list it. A CRL past its
+  next update does not count, so the site must copy newer ones in before
+  they lapse.
+
+paf fetches nothing, neither CRLs nor OCSP answers: it reads only these
+files, so it works the same on an air-gapped network. Without
+``PAF_CARD_CRL`` a revoked card that has not expired still works; set it
+where revocation matters. Everything fails closed: an unreadable file, or
+a certificate paf cannot check, refuses the card.
+
+The check runs before the card is asked for its PIN, every time paf first
+uses a card key in a process: at ``paf card add`` and ``paf card
+identity``, and at every log-in. A refused card says why (``the card is
+refused: ...``) and is audited as ``card_certificate_refused``; a card that
+passes is audited once a process as ``card_certificate_checked``, with the
+certificate's subject. The recovery passphrase (``paf --recovery``) still
+opens the account of a user whose card is refused.
+
 What a card can and cannot do
 -----------------------------
 

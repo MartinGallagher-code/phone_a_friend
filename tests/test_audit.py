@@ -291,7 +291,7 @@ class DestinationTest(AuditCase):
     @staticmethod
     def source():
         text = ""
-        for name in ("store.py", "__main__.py"):
+        for name in ("store.py", "__main__.py", "card.py"):
             with open(os.path.join(HERE, "..", "phone_a_friend", name)) as fh:
                 text += fh.read()
         return text

@@ -11,6 +11,24 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.14.0 — 2026-12-16
+
+### Added
+
+- A smart card's certificate is checked against the agency's PKI
+  (PAF-048; SP 800-53 SC-17 and IA-5(2)). With `PAF_CARD_TRUST` naming a
+  PEM file of the agency's CAs, a card key is used only if the card holds
+  a certificate for it that carries the key, chains through those CAs to
+  a self-signed root among them, and is within its validity period, like
+  each CA on the way. With `PAF_CARD_CRL`, a CRL file or directory, each
+  certificate on the way also needs a current CRL from its issuer that
+  does not list it. paf fetches nothing, so it works air-gapped, and it
+  fails closed. The check runs before the PIN is asked, at `paf card add`,
+  `paf card identity` and every card log-in; the audit log gains
+  `card_certificate_checked` and `card_certificate_refused`. Unset, cards
+  work as before. The chain is checked with the X.509 APIs EL8's
+  cryptography 3.3 has (`phone_a_friend/pki.py`).
+
 ## 2.13.2 — 2026-12-16
 
 ### Changed

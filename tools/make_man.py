@@ -47,6 +47,14 @@ ENVIRONMENT = [
     ("PAF_AUDIT",
      "Where the audit log goes: syslog (the default; facility authpriv, "
      "so /var/log/secure on RHEL), file:PATH, or off."),
+    ("PAF_CARD_CRL",
+     "A CRL file, or a directory of them (PEM or DER): with PAF_CARD_TRUST, "
+     "a card is refused unless each certificate in its chain has a current "
+     "CRL from its issuer that does not list it."),
+    ("PAF_CARD_TRUST",
+     "A PEM file of the agency's CA certificates: a smart card is used only "
+     "if its certificate holds the key and chains to a root in the file, "
+     "all of it unexpired."),
     ("PAF_FIPS_REQUIRED",
      "1 to refuse to run unless OpenSSL is in FIPS mode."),
     ("PAF_FIPS_WARNING",

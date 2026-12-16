@@ -15,7 +15,7 @@ encryption. It is on PyPI as `phoneafriend` (no separators), the command is
   scrypt), read-only, imported only to migrate 0.x data. Nothing else may
   import them; `tests/test_fips.py` checks.
 - `phone_a_friend/audit.py`: the audit log (PAF-028), one line per security
-  event to syslog or a file; `store.py` and `__main__.py` call
+  event to syslog or a file; `store.py`, `__main__.py` and `card.py` call
   `audit.event`, and every event they log is listed in `audit.EVENTS`.
 - `phone_a_friend/store.py`: the shared directory's files (README,
   *Shared-directory layout*) and each user's encrypted `config.enc`.

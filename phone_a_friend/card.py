@@ -17,7 +17,7 @@ from __future__ import annotations
 import os
 from typing import Callable, Dict, List, NamedTuple, Optional
 
-from . import crypto
+from . import audit, crypto, pki
 
 #: Where OpenSC's PKCS#11 module is, on RHEL and on Debian or Ubuntu.
 MODULE_PATHS = (
@@ -107,6 +107,7 @@ class Card:
         except self._P.PyKCS11Error as exc:
             raise CardError(f"could not load the PKCS#11 module {path}: {exc}") from exc
         self._sessions: Dict[int, object] = {}  # slot -> logged-in session
+        self._checked: set = set()  # keys whose certificate passed (PAF-048)
 
     def _const(self, name: str) -> int:
         return getattr(self._P.LowLevel, name)
@@ -249,8 +250,41 @@ class Card:
                 return key
         raise CardError("the card that locks this account is not in a reader")
 
+    def certificate(self, key: CardKey) -> Optional[bytes]:
+        """The DER certificate the card holds for ``key`` (the one with its
+        CKA_ID), or None."""
+        c = self._const
+        session = self._lib.openSession(key.slot)
+        try:
+            certs = session.findObjects([(c("CKA_CLASS"), c("CKO_CERTIFICATE")),
+                                         (c("CKA_ID"), key.key_id)])
+            if not certs:
+                return None
+            return bytes(session.getAttributeValue(certs[0], [c("CKA_VALUE")])[0])
+        except self._P.PyKCS11Error as exc:
+            raise CardError(f"could not read the card's certificate: {exc}") from exc
+        finally:
+            session.closeSession()
+
+    def _check_certificate(self, key: CardKey) -> None:
+        """Refuse ``key`` unless its certificate meets ``PAF_CARD_TRUST``
+        and ``PAF_CARD_CRL`` (:mod:`pki`); checked once per Card."""
+        if pki.trust_path() is None or key.spki in self._checked:
+            return
+        try:
+            subject = pki.check(self.certificate(key), key.spki)
+        except pki.CertificateRefused as exc:
+            audit.event("card_certificate_refused", None, token=key.token,
+                        key=key.key_id.hex(), reason=str(exc))
+            raise CardError(f"the card is refused: {exc}") from exc
+        audit.event("card_certificate_checked", None, token=key.token,
+                    key=key.key_id.hex(), subject=subject)
+        self._checked.add(key.spki)
+
     def _private(self, key: CardKey):
-        """(a logged-in session, the private key of ``key``)."""
+        """(a logged-in session, the private key of ``key``), once the
+        key's certificate has passed any check the site asks for."""
+        self._check_certificate(key)
         session = self._login(key)
         c = self._const
         privs = session.findObjects([(c("CKA_CLASS"), c("CKO_PRIVATE_KEY")),

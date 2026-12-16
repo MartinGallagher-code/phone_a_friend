@@ -98,6 +98,15 @@ Site settings
        paf compares them ignoring case, spaces and punctuation, reading the
        file each time a passphrase is set. If it cannot be read, no new
        passphrase is accepted (:doc:`security`, *Passphrases*).
+   * - ``PAF_CARD_TRUST``
+     - A PEM file of the agency's CA certificates: a smart card is used
+       only if its certificate carries the key, chains to a root in the
+       file and has not expired (:doc:`smartcard`, *Checking the card's
+       certificate*).
+   * - ``PAF_CARD_CRL``
+     - With ``PAF_CARD_TRUST``, a CRL file or a directory of them: a card
+       is refused unless each certificate in its chain has a current CRL
+       from its issuer that does not list it. paf fetches none itself.
    * - ``banner.json``
      - A classification or CUI marking on every screen and around every
        command's output (:doc:`installation`, *A classification or CUI
