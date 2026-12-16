@@ -351,11 +351,12 @@ System and information integrity (SI)
        GitHub, with a dated ``CHANGELOG.md`` entry. Installing them is the
        host's.
    * - SI-7 Software, firmware and information integrity
-     - paf; not met in part
+     - paf and host
      - Information: every encrypted file is authenticated, and a file that
        fails is ignored; signed messages and replies are checked. Software:
        from 2.6.5, release files carry Sigstore-signed provenance
-       (CM-14, PAF-031); releases before that do not.
+       (CM-14, PAF-031), which the host checks before installing them;
+       releases before that do not.
    * - SI-10 Information input validation
      - paf
      - Every invite and reply is checked for its fields' types, its sender
