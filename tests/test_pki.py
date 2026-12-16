@@ -15,7 +15,6 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
 
 from cryptography.hazmat.primitives import hashes, serialization  # noqa: E402
-from cryptography.hazmat.primitives.asymmetric import dsa, ed25519  # noqa: E402
 
 from phone_a_friend import pki  # noqa: E402
 from phone_a_friend.pki import CertificateRefused  # noqa: E402
@@ -147,8 +146,8 @@ class CheckTest(Case):
 
     def test_signature_kinds_refused(self):
         # a key paf cannot check a signature with, and a signature with no hash
-        self.assertFalse(pki._signed_by(b"t", b"s", hashes.SHA256(),
-                                        ed25519.Ed25519PrivateKey.generate().public_key()))
+        # neither RSA nor EC (no Ed25519 or DSA: FIPS mode refuses to make them)
+        self.assertFalse(pki._signed_by(b"t", b"s", hashes.SHA256(), object()))
         leaf = self.leaf
         with mock.patch.object(type(leaf), "signature_hash_algorithm",
                                new_callable=mock.PropertyMock, return_value=None):
@@ -158,8 +157,6 @@ class CheckTest(Case):
                                new_callable=mock.PropertyMock,
                                side_effect=UnsupportedAlgorithm("x")):
             self.assertFalse(pki._cert_signed_by(leaf, self.pki.intermediate))
-        self.assertFalse(pki._signed_by(b"t", b"bad", hashes.SHA256(),
-                                        dsa.generate_private_key(2048).public_key()))
         self.assertFalse(pki._signed_by(b"t", b"bad", hashes.SHA256(),
                                         key("rsa").public_key()))
 
