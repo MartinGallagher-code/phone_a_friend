@@ -11,6 +11,14 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.14.2 — 2026-12-17
+
+### Changed
+
+- `CLAUDE.md` no longer links the owner's ticket board, which is private
+  (ST-049). It says instead never to link the board, or any `claude.ai`
+  page, from this repository or anything public made from it.
+
 ## 2.14.1 — 2026-12-16
 
 ### Added
