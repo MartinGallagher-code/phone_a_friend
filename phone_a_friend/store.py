@@ -55,7 +55,6 @@ import os
 import re
 import socket
 import secrets
-import shutil
 import stat
 import time
 from typing import Dict, List, Optional, Set, Tuple
@@ -89,6 +88,13 @@ TYPING_TTL = 8
 #: known user's identity.json, and the beacons of users we share no
 #: conversation with.
 RECHECK_EVERY = 30
+
+#: How often, in seconds, a client looks for deleted groups' directories of
+#: its user's that another client moved aside but could not remove.
+SWEEP_EVERY = 600
+
+#: What :meth:`Session.cleanup_group` renames a deleted group's directory to.
+ASIDE = re.compile(r"\.deleted-([0-9a-f]{16})-[0-9a-f]{8}")
 
 #: How long a deleted group stays readable before clients remove it.
 GROUP_GRACE_DAYS = 3
@@ -312,6 +318,57 @@ def _atomic_write(path: str, data: bytes, mode: int) -> None:
         except OSError:
             pass
         raise
+
+
+#: To open a directory, and nothing a symlink leads to.
+_DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+
+
+def _try(call, *args, **kwargs) -> bool:
+    """Whether ``call`` worked; False when the filesystem refused it."""
+    try:
+        call(*args, **kwargs)
+    except OSError:
+        return False
+    return True
+
+
+def _empty_dir(fd: int) -> None:
+    """Delete what this user may of everything in the open directory ``fd``,
+    following no symlink. Its meta.json goes last, and only when nothing
+    else is left, so that a directory that stays still says what it was.
+    Working from ``fd`` and not from a path, it cannot be led to another
+    directory by a rename."""
+    top = os.fstat(fd)
+    # someone else may be emptying it too, or have nested it past Python's
+    # depth: what is left waits for the next sweep
+    with contextlib.suppress(OSError, RecursionError):
+        for _, dirs, files, at in os.fwalk(".", topdown=False, dir_fd=fd):
+            for name in dirs + files:
+                if name == "meta.json" and os.path.samestat(os.fstat(at), top):
+                    continue
+                # fwalk lists a symlink to a directory as a directory
+                if not _try(os.unlink, name, dir_fd=at):
+                    _try(os.rmdir, name, dir_fd=at)
+        if os.listdir(fd) == ["meta.json"]:
+            os.unlink("meta.json", dir_fd=fd)
+
+
+def _expired(fd: int, now: float) -> bool:
+    """Whether the group directory open as ``fd`` is a deleted group's whose
+    grace period is over: its meta.json says so, or is not there (paf before
+    2.14.3 could delete it and not the rest)."""
+    try:
+        with open(os.open("meta.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+                          dir_fd=fd), "rb") as fh:
+            if os.fstat(fh.fileno()).st_uid != os.getuid():
+                return False
+            deleted = json.loads(fh.read())["deleted_at"]
+    except FileNotFoundError:
+        return True
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    return isinstance(deleted, (int, float)) and now >= deleted + GROUP_GRACE
 
 
 def _make_dir(path: str, mode: int) -> None:
@@ -629,6 +686,7 @@ class Session:
         self._notices: List[str] = []  # from list_invites: take_notices()
         self._ident_seen: Dict[str, tuple] = {}  # check_contact_keys' cache
         self._recorded: set = set()  # (gid, key) we hold a member record for
+        self._swept_at: Optional[float] = None  # when sweep_groups last looked
         self._refused_msgs: set = set()  # (target, file) of refused messages logged
         self._epochs_seen: Dict[str, tuple] = {}  # name -> (stat, their epochs)
         self._refreshed_at = 0.0  # when a missing week key last re-read config.enc
@@ -1779,8 +1837,8 @@ class Session:
     def safety_number(self, name: str) -> Tuple[str, str, bool]:
         """(safety number, the key it is for, whether that is a new key the
         contact has not been moved to). The number is the same on both
-        sides; comparing it out of band shows that each holds the other's
-        real key. For a contact with a key change, it is for the new key in
+        sides, once each is the other's contact; comparing it out of band
+        shows that each holds the other's real key. For a contact with a key change, it is for the new key in
         their identity.json."""
         if name not in self.config["contacts"]:
             raise StoreError(
@@ -2801,22 +2859,63 @@ class Session:
                 changed = True
         if changed:
             self.save_config()
+        mono = time.monotonic()
+        if self._swept_at is None or mono - self._swept_at >= SWEEP_EVERY:
+            self._swept_at = mono
+            self.sweep_groups(now)
         return notices
 
     def cleanup_group(self, gid: str) -> bool:
         """Remove a group's directory: rename it aside, so a client in the
         middle of reading sees it gone at once, then delete it. Two clients
         doing this at once are harmless: one rename wins, and the other
-        finds nothing to do. Returns True if this client removed it."""
+        finds nothing to do. What this client may not delete stays for the
+        group's owner (:meth:`sweep_groups`). Returns True if this client
+        moved it."""
         aside = os.path.join(
             self.shared.root, "groups", f".deleted-{gid}-{secrets.token_hex(4)}"
         )
         try:
-            os.rename(self.shared.group_dir(gid), aside)
+            fd = os.open(self.shared.group_dir(gid), _DIR_FLAGS)
         except OSError:
-            return False  # gone already, or not ours to move
-        shutil.rmtree(aside, ignore_errors=True)
+            return False  # gone already, or not a directory
+        try:
+            if not _try(os.rename, self.shared.group_dir(gid), aside):
+                return False  # gone since, or not ours to move
+            _empty_dir(fd)
+        finally:
+            os.close(fd)
+        _try(os.rmdir, aside)
         return True
+
+    def sweep_groups(self, now: float) -> None:
+        """Remove what is left of deleted groups that another client moved
+        aside (:meth:`cleanup_group`) and could not delete, or was stopped
+        while deleting. Only a directory named as that names it, that is a
+        real directory and this user's own: the group's owner, who alone can
+        delete all of it. And only once its meta.json says the group was
+        deleted and its grace period is over, or is gone with the rest: a
+        live group that someone renamed to look like one is left alone."""
+        groups = os.path.join(self.shared.root, "groups")
+        try:
+            names = os.listdir(groups)
+        except OSError:
+            return
+        for name in names:
+            if not ASIDE.fullmatch(name):
+                continue
+            path = os.path.join(groups, name)
+            try:
+                fd = os.open(path, _DIR_FLAGS)
+            except OSError:
+                continue  # gone, a symlink, or not ours to look into
+            try:
+                if os.fstat(fd).st_uid != os.getuid() or not _expired(fd, now):
+                    continue
+                _empty_dir(fd)
+            finally:
+                os.close(fd)
+            _try(os.rmdir, path)  # an empty directory, or nothing
 
     def group_by_name(self, name: str) -> Optional[str]:
         for gid, g in self.config["groups"].items():
@@ -3342,9 +3441,10 @@ class Session:
     # --------------------------------------------------------------- search
     @staticmethod
     def matches(text: str, terms: List[str]) -> bool:
-        """True when ``text`` contains every term, ignoring case."""
+        """True when ``text`` contains every term, ignoring case. No terms
+        match nothing."""
         folded = text.casefold()
-        return all(term.casefold() in folded for term in terms)
+        return bool(terms) and all(term.casefold() in folded for term in terms)
 
     def search_conversation(
         self,

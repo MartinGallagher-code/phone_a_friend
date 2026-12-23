@@ -322,8 +322,10 @@ def cmd_migrate(args) -> None:
 
 
 def cmd_search(args) -> None:
-    s = _open_session_synced(args)
     terms = " ".join(args.terms).split()
+    if not terms:
+        raise StoreError("type at least one word to search for")
+    s = _open_session_synced(args)
     found = s.search(terms)
     if not found:
         print(f"no messages contain: {' '.join(terms)}")
@@ -362,8 +364,12 @@ def cmd_verify(args) -> None:
     if not changed and s.is_verified(name):
         print(f"{name} is verified")
         return
-    print(f"{name} sees the same number for you: compare every digit, "
-          "in person or by phone.")
+    if changed:
+        print(f"{name} has it only if you are their contact: an account just "
+              "registered again has none yet.")
+    else:
+        print(f"{name} has a number for you only if you are their contact.")
+    print("Compare every digit with theirs, in person or by phone.")
     question = (
         f"accept {name}'s new key - do the numbers match? [y/N] " if changed
         else f"do the numbers match? mark {name} verified [y/N] "

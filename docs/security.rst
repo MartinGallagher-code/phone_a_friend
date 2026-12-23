@@ -118,7 +118,8 @@ The first key you hold for someone comes from their ``identity.json``, on
 trust. To check it, compare **safety numbers**: ``/verify bob`` in the TUI
 (or Verify in a chat's menu), or ``paf verify bob``. The safety number is 60
 digits in 12 groups of five, from SHA-256 over both public keys, sorted, so
-bob sees the same number for you. Compare every digit, in person or by phone
+bob sees the same number for you, once you are his contact with your present
+key and he is yours with his. Compare every digit, in person or by phone
 (not through phone_a_friend itself): if they match, each of you holds the
 other's real key. Say so, and paf marks the contact verified: ``✓`` in the
 left pane and the chat's title, "verified" in ``paf status``. The mark is
@@ -129,6 +130,13 @@ When a contact's key changes, ``/verify`` shows the safety number for the
 moves the contact to the new key, marks it verified, and sends them a chat
 invite, since whoever made the new key no longer has yours. If the key
 changes again while the number is on screen, nothing is accepted.
+
+A contact who has just registered again has no contacts, so their paf shows
+no number for you yet: there is nothing to compare, and paf cannot tell that
+from a key someone else put there. Have them confirm in person or by phone
+that they did register again before you accept. Accepting marks them verified,
+so compare the numbers as soon as they have accepted your invite, and unfriend
+them if a digit differs.
 
 Mixing versions
 ---------------

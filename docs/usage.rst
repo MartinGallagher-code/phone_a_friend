@@ -93,15 +93,17 @@ Verifying a contact
 
 ``/verify bob`` (or Verify in a chat's menu; ``/verify`` alone in an open
 chat) shows your safety number with bob: 60 digits, the same on bob's
-screen. Compare every digit in person or by phone, and if they match, answer
-``y``: bob is marked verified, ``✓`` in the left pane. ``paf verify bob``
+screen if you are his contact too. Compare every digit in person or by
+phone, and if they match, answer ``y``: bob is marked verified, ``✓`` in the left pane. ``paf verify bob``
 prints the number and asks the same question.
 
 If bob's key changes, paf keeps the old one, marks bob ``!``, and the
 status line says "bob's key changed — /verify bob". Until you accept the
 new key, paf will not send bob a direct message (from 2.6.1); what you typed
 stays on the input line. ``/verify bob`` then shows the number for the new
-key; accept it only if it matches what bob reads you. How it works: :doc:`security`, *What is authenticated*.
+key; accept it only if it matches what bob reads you. If he has just
+registered again he has no number for you yet: :doc:`security`, *Verifying a
+contact*, says what to do.
 
 Slash commands
 --------------

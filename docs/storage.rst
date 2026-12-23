@@ -83,9 +83,14 @@ the next client to run forgets it, renames ``groups/<gid>`` aside to
 it gone, not half-gone) and removes it. Two clients doing that at once are
 harmless: one rename wins and the other has nothing to do. With the sticky
 drop directories, only the group's owner can remove other people's message
-files, so where ``groups/`` is not writable by everyone the directory goes
-when the owner's client next runs; every member's client stops showing it
-either way.
+files. So where ``groups/`` has the sticky bit the directory goes when the
+owner's client next runs, and where it has not, a member's client can move
+it aside and not remove it. From 2.14.3 the owner's client then does: when it
+starts, and every 10 minutes, it looks for directories with exactly such a
+name that belong to its user, and removes one whose ``meta.json`` says the
+grace period is over, or that has none left. It follows no symlink. An owner
+who no longer runs paf leaves theirs to root. Every member's client stops
+showing the group either way.
 
 **DM directories** (PAF-008) are named ``dm/<32 hex characters>``,
 derived from the pair key, which only the two people can compute
