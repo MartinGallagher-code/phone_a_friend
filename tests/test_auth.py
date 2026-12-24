@@ -744,6 +744,19 @@ class VerifyTuiTest(AuthCase):
             app.status, "bob's new key accepted - verified ✓, your key pushed to bob")
         self.assertEqual(a.config["contacts"]["bob"], B64(b2.pub))
 
+    def test_it_does_not_say_what_the_contact_sees(self):
+        # PAF-052: an account registered again has no contact, so no number
+        a, b = self.make_pair()
+        _, scr = self.run_app(a, list("/verify bob") + [ENTER, ESC, "n", ENTER, -1])
+        self.assertNotIn("sees the same", scr.rendered())
+        self.assertIn("only if you are their", scr.rendered())
+        b2 = self.reregister("bob")
+        with self.assertRaisesRegex(StoreError, "alice is not a contact"):
+            b2.safety_number("alice")
+        _, scr = self.run_app(a, list("/verify bob") + [ENTER, ESC, "n", ENTER, -1])
+        self.assertNotIn("sees the same", scr.rendered())
+        self.assertIn("account just registered again has none yet", scr.rendered())
+
     def test_a_key_that_changes_while_the_number_is_shown(self):
         a, b = self.make_pair()
         with mock.patch.object(a, "confirm_key",
@@ -786,6 +799,8 @@ class VerifyCliTest(AuthCase):
         number = a.safety_number("bob")[0].split()
         out = self.cli("alice", "verify", "bob", answer="n")
         self.assertIn("safety number with bob:", out)
+        self.assertNotIn("sees the same", out)
+        self.assertIn("bob has a number for you only if you are their contact", out)
         self.assertIn("  " + " ".join(number[:4]), out)
         self.assertIn("  " + " ".join(number[8:]), out)
         self.assertIn("bob is not verified", out)
@@ -806,6 +821,8 @@ class VerifyCliTest(AuthCase):
                       self.cli("alice", "status"))
         out = self.cli("alice", "verify", "bob", answer="y")
         self.assertIn("safety number with bob's NEW key:", out)
+        self.assertNotIn("sees the same", out)  # PAF-052: bob sees none
+        self.assertIn("an account just registered again has none yet", out)
         self.assertIn("bob's new key accepted - verified; your key was pushed "
                       "to bob as a chat invite", out)
 

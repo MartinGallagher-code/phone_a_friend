@@ -1222,6 +1222,9 @@ class App:
                 "",
             ] + rows + [
                 "",
+                f"{name} has it only if you are their contact: an",
+                "account just registered again has none yet.",
+                "",
                 f"Compare it with {name}'s, in person or by phone.",
                 "Accept the new key only if every digit matches.",
             ]
@@ -1231,8 +1234,9 @@ class App:
             title = f"safety number with {name}"
             lines = rows + [
                 "",
-                f"{name} sees the same number for you. Compare",
-                "them in person or by phone: every digit.",
+                f"{name} has a number for you only if you are their",
+                "contact. Compare the two in person or by phone:",
+                "every digit.",
                 "",
                 "verified ✓" if verified else "not verified yet",
             ]
@@ -1259,6 +1263,9 @@ class App:
         status line; Esc cancels. Hits go in a menu, newest conversation
         first; choosing one opens its conversation at the message."""
         terms = query.split()
+        if not terms:
+            self.status = "type at least one word to search for"
+            return
         convs = self.s.conversations()
         found = []
         count = 0

@@ -11,6 +11,26 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.14.3 — 2026-12-23
+
+### Fixed
+
+- A search for nothing but spaces no longer crashes the client (PAF-051).
+  Ctrl-F answered with spaces matched every message, then failed showing
+  the first. It now says to type at least one word. `paf search ' '`
+  printed every message there is; it says the same, with exit status 1.
+- `paf verify` and `/verify` no longer say a contact "sees the same number
+  for you" (PAF-052). They do only if you are their contact, and an account
+  just registered again has no contacts. The text says so, and the docs say
+  what to do then.
+- A deleted group's directory that a client moved aside to
+  `groups/.deleted-…` and could not remove no longer stays for good
+  (PAF-052). The group owner's client looks for them when it starts and
+  every 10 minutes. It removes only a real directory of its user's own with
+  exactly such a name, whose `meta.json` says the group's 3 days are over or
+  is already gone. It follows no symlink. A client removing a group now
+  deletes `meta.json` last, so what stays says what it was.
+
 ## 2.14.2 — 2026-12-17
 
 ### Changed

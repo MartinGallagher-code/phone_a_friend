@@ -149,6 +149,18 @@ class TuiSearchTest(SearchCase):
         self.assertIsNone(app.active)  # menu closed: nothing opened
         self.assertEqual(app.status, "3 found in 2 conversation(s)")
 
+    def test_only_spaces(self):
+        # PAF-051: no words matched every message, and drawing the first
+        # hit raised IndexError
+        a, b, gid = self.fixtures()
+        for keys in ([6] + list("   "), [6, " ", "\t", " "],
+                     [6, "\u3000"], list("/search \u3000")):
+            app, _ = self.run_app(b, keys + [ENTER, -1, -1, -1])
+            self.assertNotIn("found", app.status)
+        app, _ = self.run_app(b, [6] + list("   ") + [ENTER, -1, -1, -1])
+        self.assertEqual(app.status, "type at least one word to search for")
+        self.assertEqual(b.search([]), [])
+
     def test_jump_scrolls_to_an_old_message(self):
         a, b, gid = self.fixtures()
         for i in range(60):
@@ -187,6 +199,17 @@ class SearchCliTest(SearchCase):
             cli.main(["-d", self.tmp, "-u", "bob", "--passphrase", "pw",
                       "search", "zebra", "crossing"])
         self.assertIn("no messages contain: zebra crossing", out.getvalue())
+
+    def test_only_spaces(self):
+        self.fixtures()
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
+                self.assertRaises(SystemExit) as raised:
+            cli.main(["-d", self.tmp, "-u", "bob", "--passphrase", "pw",
+                      "search", " ", ""])
+        self.assertEqual(raised.exception.code, 1)
+        self.assertEqual(out.getvalue(), "")
+        self.assertIn("type at least one word to search for", err.getvalue())
 
 
 if __name__ == "__main__":

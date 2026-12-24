@@ -258,8 +258,10 @@ comparing safety numbers.
       rm -rf /srv/paf/invites/bob /srv/paf/replies/bob /srv/paf/beacons/bob.*
 
 3. **They register again**, with a new passphrase: ``paf register``.
-4. **Each contact compares safety numbers** with them, in person or by
-   phone, and accepts the new key. Until then their paf says so, and sends
+4. **Each contact confirms with them**, in person or by phone, that they
+   registered again, and accepts the new key. The new account has no
+   contacts, so it shows no safety number until it accepts the invite this
+   sends; compare the numbers then. Until then their paf says so, and sends
    them nothing (from 2.6.1; before, messages went on to the old key, which
    the attacker holds)::
 
@@ -270,12 +272,15 @@ comparing safety numbers.
       bob's key changed: paf still uses the old one.
       safety number with bob's NEW key:
         49088 92707 50799 79277 ...
+      bob has it only if you are their contact: an account just registered again has none yet.
+      Compare every digit with theirs, in person or by phone.
       accept bob's new key - do the numbers match? [y/N] y
       bob's new key accepted - verified; your key was pushed to bob as a chat invite
 
    The user then accepts that invite (``paf accept``), and the chat works
-   again. Messages from before the new key cannot be read on the new
-   account.
+   again. Both now see the number (``paf verify``): compare every digit, and
+   if it does not match, ``paf unfriend`` them. Messages from before the new
+   key cannot be read on the new account.
 5. **Each group they are in: any member removes them and invites them
    again.** The removal gives the group a new key, out of the old key's
    reach; the invite sends it to the new one, with the group's history::

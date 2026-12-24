@@ -162,6 +162,162 @@ class DeleteTest(GroupCase):
         self.assertEqual(os.listdir(os.path.join(self.tmp, "groups")), [])
         self.assertFalse(a.cleanup_group(gid))  # and again: nothing to do
 
+    # PAF-052: a directory moved aside and not removed is found again
+
+    def leftover(self):
+        """bob's client moves the expired #team aside and may delete
+        nothing in it: (alice, bob, the time, the directory it left)."""
+        a, b, gid = self.group_of_two()
+        a.send_message("grp", gid, "before")
+        t0 = 1_800_000_000.0
+        with mock.patch.object(store.time, "time", return_value=t0):
+            a.delete_group(gid)
+        now = t0 + GROUP_GRACE + 1
+
+        def refuse(*args, **kw):
+            raise PermissionError("not yours")
+
+        with mock.patch.object(store.time, "time", return_value=now), \
+                contextlib.ExitStack() as stack:
+            for call in ("unlink", "rmdir"):
+                stack.enter_context(mock.patch.object(os, call, refuse))
+            # bob's own config is written by a rename, which works
+            self.assertEqual(b.sync_groups()[-1], "deleted group #team removed")
+        (name,) = os.listdir(self.groups())
+        self.assertRegex(name, store.ASIDE)
+        return a, b, now, os.path.join(self.groups(), name)
+
+    def groups(self):
+        return os.path.join(self.tmp, "groups")
+
+    def sync(self, session, now):
+        session._swept_at = None
+        with mock.patch.object(store.time, "time", return_value=now):
+            return session.sync_groups()
+
+    def test_a_leftover_is_removed_by_its_owner(self):
+        a, b, now, path = self.leftover()
+        self.assertIn("meta.json", os.listdir(path))
+        self.assertEqual(self.sync(a, now), ["group #team is gone"])
+        self.assertEqual(os.listdir(self.groups()), [])
+
+    def test_a_leftover_that_lost_its_meta_goes_too(self):
+        a, b, now, path = self.leftover()
+        os.unlink(os.path.join(path, "meta.json"))
+        self.sync(a, now)
+        self.assertFalse(os.path.exists(path))
+
+    def test_it_looks_when_it_starts_and_then_now_and_again(self):
+        a, b, now, path = self.leftover()
+        with mock.patch.object(store.time, "monotonic") as clock, \
+                mock.patch.object(a, "sweep_groups", wraps=a.sweep_groups) as sweep:
+            for at, calls in ((5.0, 1), (6.0, 1), (4.0 + store.SWEEP_EVERY, 1),
+                              (5.0 + store.SWEEP_EVERY, 2)):
+                clock.return_value = at
+                a.sync_groups()
+                self.assertEqual(sweep.call_count, calls, at)
+
+    def test_only_its_owner_removes_it(self):
+        a, b, now, path = self.leftover()
+        with mock.patch.object(store.os, "getuid", return_value=os.getuid() + 1):
+            b.sweep_groups(now)
+        self.assertIn("meta.json", os.listdir(path))
+        self.assertTrue(os.listdir(os.path.join(path, "msgs")))
+
+    def test_a_group_renamed_to_look_deleted_is_left_alone(self):
+        a, b, gid = self.group_of_two()
+        a.send_message("grp", gid, "alive")
+        path = os.path.join(self.groups(), f".deleted-{gid}-01234567")
+        os.rename(self.shared.group_dir(gid), path)
+        meta = os.path.join(path, "meta.json")
+        with open(meta) as fh:
+            live = json.load(fh)
+        now = 1_800_000_000.0
+
+        def left():
+            a.sweep_groups(now)
+            self.assertTrue(os.listdir(os.path.join(path, "msgs")))
+            self.assertTrue(os.path.lexists(meta))
+
+        left()  # not deleted
+        for deleted in (now - GROUP_GRACE + 1, None, "1"):  # or not long enough
+            with open(meta, "w") as fh:
+                json.dump(dict(live, deleted_at=deleted), fh)
+            left()
+        for bad in ("[1]", "{", "7"):
+            with open(meta, "w") as fh:
+                fh.write(bad)
+            left()
+        # nor is a meta.json that is somewhere else, or someone else's, believed
+        other = os.path.join(self.tmp, "expired.json")
+        with open(other, "w") as fh:
+            json.dump({"deleted_at": 1.0}, fh)
+        os.unlink(meta)
+        os.symlink(other, meta)
+        left()
+        os.unlink(meta)
+        os.rename(other, meta)
+        fd = os.open(path, os.O_RDONLY)
+        self.addCleanup(os.close, fd)
+        self.assertTrue(store._expired(fd, now))
+        with mock.patch.object(store.os, "getuid", return_value=os.getuid() + 1):
+            self.assertFalse(store._expired(fd, now))
+
+    def test_it_touches_no_other_name_and_follows_no_symlink(self):
+        a, b = self.make_pair()
+        groups = self.groups()
+        os.makedirs(groups, exist_ok=True)
+        outside = os.path.join(self.tmp, "outside")
+        os.makedirs(outside)
+        precious = os.path.join(outside, "precious")
+        open(precious, "w").close()
+        good = ".deleted-" + "0" * 16 + "-01234567"
+        others = [".deleted-x-01234567", good + "0", good + "\n", "x" + good,
+                  good.upper(), ".deleted-" + "0" * 16, "0" * 16]
+        for name in others:
+            os.mkdir(os.path.join(groups, name))
+        link = ".deleted-" + "1" * 16 + "-01234567"
+        os.symlink(outside, os.path.join(groups, link))
+        plain = ".deleted-" + "2" * 16 + "-01234567"
+        open(os.path.join(groups, plain), "w").close()
+        # and one that is ours to remove, with symlinks and a tree inside
+        path = os.path.join(groups, good)
+        os.makedirs(os.path.join(path, "msgs", "deep", "er"))
+        os.symlink(outside, os.path.join(path, "dir"))
+        os.symlink(precious, os.path.join(path, "msgs", "file"))
+        open(os.path.join(path, "msgs", "meta.json"), "w").close()
+        a.sweep_groups(1_800_000_000.0)
+        self.assertEqual(sorted(os.listdir(groups)), sorted(others + [link, plain]))
+        self.assertEqual(os.listdir(outside), ["precious"])
+
+    def test_nothing_to_sweep(self):
+        a, b = self.make_pair()
+        with mock.patch.object(store.os, "listdir", side_effect=FileNotFoundError):
+            a.sweep_groups(0.0)
+
+    def test_the_meta_goes_last(self):
+        a, b, now, path = self.leftover()
+        real = os.unlink
+
+        def unlink(name, **kw):
+            if name.endswith(".member"):
+                raise PermissionError("not yours")
+            real(name, **kw)
+
+        with mock.patch.object(store.os, "unlink", unlink):
+            a.sweep_groups(now)
+        self.assertEqual(sorted(os.listdir(path)), ["meta.json", "msgs"])
+        self.assertTrue(all(n.endswith(".member")
+                            for n in os.listdir(os.path.join(path, "msgs"))))
+        a.sweep_groups(now)
+        self.assertFalse(os.path.exists(path))
+
+    def test_a_group_not_ours_to_move(self):
+        a, b, gid = self.group_of_two()
+        with mock.patch.object(store.os, "rename", side_effect=PermissionError):
+            self.assertFalse(b.cleanup_group(gid))
+        self.assertIsNotNone(a.group_meta(gid))
+
     def test_cli(self):
         a, b, gid = self.group_of_two()
 
