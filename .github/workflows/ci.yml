@@ -248,7 +248,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: REUSE compliance check
-        uses: fsfe/reuse-action@v5
+        uses: fsfe/reuse-action@v6
 
   scan:
     # PAF-049 (SSDF PW.7 and RV.1; SP 800-53 RA-5 and SA-11): bandit over
