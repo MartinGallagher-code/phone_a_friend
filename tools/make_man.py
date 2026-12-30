@@ -70,7 +70,8 @@ ENVIRONMENT = [
      "set."),
     ("NO_COLOR",
      "Set and not empty: the TUI uses no colours but a classification "
-     "banner's (https://no-color.org)."),
+     "banner's, and a command prints the banner as plain text "
+     "(https://no-color.org)."),
 ]
 
 FILES = [

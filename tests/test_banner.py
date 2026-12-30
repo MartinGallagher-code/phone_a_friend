@@ -217,6 +217,10 @@ class BannerCliTest(TuiCase):
         os.environ["NO_COLOR"] = "1"
         out, _ = self.status(out=Terminal())
         self.assertEqual(out.splitlines()[0], "CUI")
+        # empty is unset, as https://no-color.org has it (PAF-053)
+        os.environ["NO_COLOR"] = ""
+        out, _ = self.status(out=Terminal())
+        self.assertEqual(out.splitlines()[0], line)
 
     def test_ignored_banner_warns(self):
         write_banner(self.tmp, {"text": "CUI"}, 0o666)
