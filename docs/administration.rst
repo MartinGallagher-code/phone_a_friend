@@ -112,7 +112,7 @@ Site settings
        command's output (:doc:`installation`, *A classification or CUI
        banner*).
    * - ``NO_COLOR``
-     - The CLI prints the banner as plain text.
+     - Set and not empty: the CLI prints the banner as plain text.
 
 Do not set ``PAF_PASSPHRASE`` for anyone, nor let scripts pass
 ``--passphrase``: either puts a passphrase where other processes or a shell
@@ -279,7 +279,7 @@ comparing safety numbers.
 
    The user then accepts that invite (``paf accept``), and the chat works
    again. Both now see the number (``paf verify``): compare every digit, and
-   if it does not match, ``paf unfriend`` them. Messages from before the new
+   if it does not match, ``paf remove`` them. Messages from before the new
    key cannot be read on the new account.
 5. **Each group they are in: any member removes them and invites them
    again.** The removal gives the group a new key, out of the old key's

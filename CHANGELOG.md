@@ -11,6 +11,16 @@ stops working the way it did. `CLAUDE.md` has the rest.
 Sections 0.1.0 to 0.1.3 were written afterwards, from the git history, and
 are dated by their uploads to PyPI. Numbers in brackets are pull requests.
 
+## 2.14.4 — 2026-12-30
+
+### Fixed
+
+- `NO_COLOR` set but empty counts as unset for the banner around a command's
+  output too, as it does in the TUI and as https://no-color.org has it
+  (PAF-053). It turned the banner's colour off.
+- The administration guide's steps for a lost account say `paf remove`, not
+  `paf unfriend`, which is no command.
+
 ## 2.14.3 — 2026-12-23
 
 ### Fixed

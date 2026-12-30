@@ -73,8 +73,8 @@ _banner_shown: list = []
 
 def _banner_line(text: str, color: str) -> str:
     """The banner as a line of output: coloured on a terminal (unless
-    ``NO_COLOR`` is set), the bare text otherwise."""
-    if color and sys.stdout.isatty() and "NO_COLOR" not in os.environ:
+    ``NO_COLOR`` is set and not empty), the bare text otherwise."""
+    if color and sys.stdout.isatty() and not os.environ.get("NO_COLOR"):
         return f"\x1b[{BANNER_ANSI[color]}m  {text}  \x1b[0m"
     return text
 

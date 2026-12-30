@@ -58,6 +58,19 @@ class ManPageTest(unittest.TestCase):
         self.assertIn("search terms ...", self.text)
         self.assertIn("send [--to TO] [--group GROUP] text", self.text)
 
+    def test_the_documents_name_only_real_commands(self):
+        parser = build_parser()
+        sub = next(a for a in parser._actions
+                   if isinstance(a, argparse._SubParsersAction))
+        paths = glob.glob(os.path.join(ROOT, "docs", "*.rst"))
+        self.assertTrue(paths)
+        for path in paths + [os.path.join(ROOT, "README.md")]:
+            with open(path, encoding="utf-8") as fh:
+                named = set(re.findall(r"`paf ([a-z][a-z-]*)", fh.read()))
+            if path.endswith("archive.rst"):    # a design, not built yet
+                named.discard("archive")
+            self.assertEqual(named - set(sub.choices), set(), path)
+
     def test_every_variable_the_code_reads(self):
         read = set()
         for path in glob.glob(os.path.join(ROOT, "phone_a_friend", "*.py")):
