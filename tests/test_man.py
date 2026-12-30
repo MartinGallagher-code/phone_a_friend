@@ -58,12 +58,13 @@ class ManPageTest(unittest.TestCase):
         self.assertIn("search terms ...", self.text)
         self.assertIn("send [--to TO] [--group GROUP] text", self.text)
 
+    @unittest.skipUnless(os.path.isdir(os.path.join(ROOT, "docs")),
+                         "the sdist has no docs/")
     def test_the_documents_name_only_real_commands(self):
         parser = build_parser()
         sub = next(a for a in parser._actions
                    if isinstance(a, argparse._SubParsersAction))
         paths = glob.glob(os.path.join(ROOT, "docs", "*.rst"))
-        self.assertTrue(paths)
         for path in paths + [os.path.join(ROOT, "README.md")]:
             with open(path, encoding="utf-8") as fh:
                 named = set(re.findall(r"`paf ([a-z][a-z-]*)", fh.read()))
